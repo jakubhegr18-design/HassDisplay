@@ -19,6 +19,8 @@ import { WyomingServer } from "./wyoming";
 import { Settings } from "./settings";
 import { HAClient, HAConnectionState } from "./haClient";
 import { HASettings } from "./haSettings";
+import { ManagementServer } from "./managementServer";
+import { ManagementSettings, validatePin } from "./managementSettings";
 import { useState, useEffect } from "react";
 import { SavedSettings } from "./proto/hassmic";
 
@@ -48,6 +50,11 @@ export default function Index() {
   const [haToken, setHaToken] = useState("");
   const [haState, setHaState] = useState<HAConnectionState>("disconnected");
   const [haMessage, setHaMessage] = useState("");
+  const [managementEnabled, setManagementEnabled] = useState(false);
+  const [hasManagementPin, setHasManagementPin] = useState(false);
+  const [managementPin, setManagementPin] = useState("");
+  const [managementUrl, setManagementUrl] = useState("");
+  const [managementMessage, setManagementMessage] = useState("");
 
   // check audio permission silently
   const checkAudioPermission = async (): Promise<boolean> => {
@@ -133,6 +140,54 @@ export default function Index() {
     }
   };
 
+  const saveManagementPin = async () => {
+    const error = validatePin(managementPin);
+    if (error) {
+      setManagementMessage(error);
+      return;
+    }
+    try {
+      await ManagementSettings.setPin(managementPin);
+      setManagementPin("");
+      setHasManagementPin(true);
+      setManagementMessage(
+        "PIN/password saved. Use it to sign in from the management website.",
+      );
+    } catch (e: any) {
+      setManagementMessage(`Unable to save PIN: ${e?.message ?? e}`);
+    }
+  };
+
+  const toggleManagement = async (enabled: boolean) => {
+    if (enabled && !(await ManagementSettings.hasPin())) {
+      const error = validatePin(managementPin);
+      if (error) {
+        setManagementMessage(error);
+        return;
+      }
+      try {
+        await ManagementSettings.setPin(managementPin);
+        setManagementPin("");
+        setHasManagementPin(true);
+      } catch (e: any) {
+        setManagementMessage(`Unable to save PIN: ${e?.message ?? e}`);
+        return;
+      }
+    }
+    try {
+      await ManagementServer.setEnabled(enabled);
+      setManagementEnabled(enabled);
+      setManagementUrl(enabled ? await ManagementServer.getUrl() : "");
+      setManagementMessage(
+        enabled
+          ? "Web management enabled on port 8088."
+          : "Web management disabled.",
+      );
+    } catch (e: any) {
+      setManagementMessage(`Unable to change management state: ${e?.message ?? e}`);
+    }
+  };
+
   // useEffect(..., []) means this code will be called once on component mount
   // (or twice in dev mode, maybe?). Do the setup stuff here.
   useEffect(() => {
@@ -153,6 +208,21 @@ export default function Index() {
       if (url && token) {
         await connectHa();
       }
+    });
+
+    ManagementSettings.waitForReady().then(async () => {
+      const [enabled, hasPin] = await Promise.all([
+        ManagementSettings.isEnabled(),
+        ManagementSettings.hasPin(),
+      ]);
+      setManagementEnabled(enabled);
+      setHasManagementPin(hasPin);
+      if (enabled) {
+        await ManagementServer.maybeStart();
+        setManagementUrl(await ManagementServer.getUrl());
+      }
+    }).catch((e) => {
+      setManagementMessage(`Unable to start management: ${e}`);
     });
 
     // kill any existing instance of the background task (ie, task running even
@@ -233,6 +303,49 @@ export default function Index() {
               disabled={!haUrl || !haToken}
             />
           </View>
+        </View>
+
+        <Separator />
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Local web management</Text>
+          <Text style={styles.status}>
+            View status and change settings from another device on the same
+            Wi-Fi. Runs only on this tablet.
+          </Text>
+          <View style={styles.row}>
+            <Text style={styles.label}>Enable web management:</Text>
+            <Switch
+              onValueChange={toggleManagement}
+              value={managementEnabled}
+            />
+          </View>
+          <TextInput
+            style={styles.input}
+            value={managementPin}
+            onChangeText={setManagementPin}
+            placeholder={
+              hasManagementPin
+                ? "New PIN / password (4+ characters)"
+                : "Choose a PIN / password (4+ characters)"
+            }
+            placeholderTextColor="#888888"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <View style={styles.buttonRow}>
+            <Button
+              title={hasManagementPin ? "Change PIN" : "Set PIN"}
+              onPress={saveManagementPin}
+            />
+          </View>
+          {managementEnabled ? (
+            <Text style={styles.status}>Management URL: {managementUrl}</Text>
+          ) : null}
+          {managementMessage ? (
+            <Text style={styles.message}>{managementMessage}</Text>
+          ) : null}
         </View>
 
         <Separator />

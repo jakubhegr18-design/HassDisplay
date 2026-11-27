@@ -715,10 +715,13 @@ class WyomingServer_ {
 
   // settable callback for connection state
   private _connectionStateCallback: CallbackType<boolean> = null;
+  private _isConnected = false;
   setConnectionStateCallback = (cb: CallbackType<boolean>) => {
     this._connectionStateCallback = cb;
   };
+  getConnectionState = (): boolean => this._isConnected;
   private _setConnectionState = (s: boolean) => {
+    this._isConnected = s;
     this._connectionStateCallback?.(s);
   };
 

@@ -17,6 +17,7 @@ git push -u origin dev
 - [ ] Phase 4: Wyoming timer events and integration bridge
 - [ ] Phase 5: local `micro_wake_word` wake word
 - [ ] Phase 6: battery monitoring and charge-limit adapters
+- [x] Local web management (status + settings, PIN/password, enable/disable)
 - [ ] Phase 7: autostart/kiosk hardening, signed release
 
 ## Build

@@ -1,8 +1,13 @@
 # HassDisplay
 
 [![Build HassDisplay APK](https://github.com/jakubhegr18-design/HassDisplay/actions/workflows/build-apk-dev.yml/badge.svg)](https://github.com/jakubhegr18-design/HassDisplay/actions/workflows/build-apk-dev.yml)
+[![Status: Beta](https://img.shields.io/badge/status-beta-orange.svg)](DEVELOPMENT.md)
+
+[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jakubhegr18-design&repository=HassDisplay&category=integration)
 
 HassDisplay turns an old Android phone or tablet into a **Home Assistant voice satellite and wall display**. It keeps the Wyoming voice transport from HassMic and adds a Home Assistant dashboard client, secure long-lived-token storage, and a new `hass_display` integration.
+
+> **Beta software:** HassDisplay is still in beta. Features may change or break, and some items in the roadmap below are not finished yet. Please report issues.
 
 > **Fork notice:** This project is derived from [jeffc/hassmic](https://github.com/jeffc/hassmic) by Jeff Cooper, licensed under [CC BY-SA 4.0](LICENSE). The original Wyoming satellite work, Android audio/service code, and protobuf protocol are retained and extended here. Full attribution is in [NOTICE.md](NOTICE.md).
 
@@ -15,6 +20,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
+- **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
 - **Automatic APK builds** on every push and downloadable releases on version tags.
 
 ## Being built next
@@ -26,7 +32,19 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 - Listening chime and Wyoming timer handling
 - Local `micro_wake_word` wake word
 - Battery-care modes without root
-- Optional local web management with an enable/disable switch and PIN/password
+
+---
+
+## Local web management
+
+Web management runs **on the tablet**, not in the cloud, and is off by default.
+
+1. Open the HassDisplay app on the tablet.
+2. Under **Local web management**, enter a PIN/password (at least 4 characters) and tap **Set PIN**, or choose one directly when enabling the switch.
+3. Turn on **Enable web management**. The app shows the URL to open, for example `http://192.168.1.23:8088/`.
+4. Open that URL from another device on the same Wi-Fi and sign in with the PIN/password.
+
+The page lets you view connection/battery/service status and edit HA URL/token, device name, volumes, mic gain, background service, and the management toggle/PIN. Sessions expire after one hour; five failed sign-in attempts trigger a 30-second lockout. Turning management off in the app (or in the page) stops the server immediately.
 
 ---
 
@@ -34,7 +52,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
 ### 1. Install the Home Assistant integration
 
-HassDisplay ships a HACS-compatible custom integration.
+HassDisplay ships a HACS-compatible custom integration. Click the **Add to HACS** button above, or add it manually:
 
 1. In HACS, add `https://github.com/jakubhegr18-design/HassDisplay` as a **custom repository** of type **Integration**.
 2. Install **HassDisplay Integration**.

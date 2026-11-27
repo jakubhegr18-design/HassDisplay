@@ -33,6 +33,7 @@ class CheyenneServer {
 
   // settable callback for connection state
   private _connectionStateCallback: CallbackType<boolean> = null;
+  private _isConnected = false;
 
   // Whether the mic should be muted
   private _mic_muted: boolean = false;
@@ -41,7 +42,10 @@ class CheyenneServer {
     this._connectionStateCallback = cb;
   };
 
+  getConnectionState = (): boolean => this._isConnected;
+
   private _setConnectionState = (s: boolean) => {
+    this._isConnected = s;
     this._connectionStateCallback?.(s);
   };
 

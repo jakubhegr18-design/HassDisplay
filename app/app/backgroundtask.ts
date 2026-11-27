@@ -87,6 +87,10 @@ class BackgroundTaskManager_ {
     },
   );
 
+  getTaskState = (): TaskState => this.taskState;
+
+  getIsEnabled = async (): Promise<boolean> => this.isEnabled;
+
   // callback for when the enable state is changed or set
   private enableStateCallback: CallbackType<boolean> = (b: boolean) => {};
 
