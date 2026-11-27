@@ -47,21 +47,3 @@ jobs:
         with:
           name: hassdisplay-latest.apk
           path: app/android/app/build/outputs/apk/release/app-release.apk
-      - name: Upload to B2 by SHA
-        if: ${{ secrets.B2_APPKEY_ID != '' && secrets.B2_APPKEY_SECRET != '' && secrets.B2_BUCKET != '' }}
-        uses: jeffc/backblaze-b2-upload-action@testing
-        with:
-          key_id: ${{ secrets.B2_APPKEY_ID }}
-          application_key: ${{ secrets.B2_APPKEY_SECRET }}
-          bucket_name: ${{ secrets.B2_BUCKET }}
-          remote_path: hassdisplay-artifacts/by-hash/hassdisplay-${{ github.sha }}.apk
-          file_path: app/android/app/build/outputs/apk/release/app-release.apk
-      - name: Upload to B2 by Branch
-        if: ${{ secrets.B2_APPKEY_ID != '' && secrets.B2_APPKEY_SECRET != '' && secrets.B2_BUCKET != '' }}
-        uses: jeffc/backblaze-b2-upload-action@testing
-        with:
-          key_id: ${{ secrets.B2_APPKEY_ID }}
-          application_key: ${{ secrets.B2_APPKEY_SECRET }}
-          bucket_name: ${{ secrets.B2_BUCKET }}
-          remote_path: hassdisplay-artifacts/by-branch/hassdisplay-${{ github.ref_name }}.apk
-          file_path: app/android/app/build/outputs/apk/release/app-release.apk
