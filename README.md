@@ -44,7 +44,7 @@ Web management runs **on the tablet**, not in the cloud, and is off by default.
 3. Turn on **Enable web management**. The app shows the URL to open, for example `http://192.168.1.23:8088/`.
 4. Open that URL from another device on the same Wi-Fi and sign in with the PIN/password.
 
-The page lets you view connection/battery/service status and edit HA URL/token, device name, volumes, mic gain, background service, and the management toggle/PIN. Sessions expire after one hour; five failed sign-in attempts trigger a 30-second lockout. Turning management off in the app (or in the page) stops the server immediately.
+The page lets you view connection and service status and edit HA URL/token, device name, volumes, mic gain, background service, and the management toggle/PIN. Sessions expire after one hour; five failed sign-in attempts trigger a 30-second lockout. Turning management off in the app (or in the page) stops the server immediately.
 
 ---
 
