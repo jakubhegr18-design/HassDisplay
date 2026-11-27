@@ -20,6 +20,7 @@ public class HassMicPackage implements ReactPackage {
     List<NativeModule> modules = new ArrayList<>();
 
     modules.add(new BackgroundTaskModule(reactContext));
+    modules.add(new SecureStorageModule(reactContext));
 
     return modules;
   }

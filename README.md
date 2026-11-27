@@ -1,3 +1,13 @@
+# HassDisplay
+
+> **Fork notice:** This is a fork of [jeffc/hassmic](https://github.com/jeffc/hassmic),
+> licensed under [CC BY-SA 4.0](LICENSE). Credit for the original Wyoming
+> voice-satellite work goes to Jeff Cooper. HassDisplay keeps that voice engine and
+> adds a HA dashboard, screensaver, timers, a listening chime, local wake word,
+> and battery-care controls. See [DEVELOPMENT.md](DEVELOPMENT.md) for the roadmap.
+
+## Original HassMic README (retained for attribution and context)
+
 # HassMic
 
 Hassmic (HM) is an Android application and [Home

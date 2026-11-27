@@ -113,13 +113,14 @@ class WyomingPacket {
         match[1].toUpperCase(),
       );
       Logger.info(`Sending wyoming packet: ${this.toString()}`);
+      const event = {
+        oneofKind: kind,
+        [kind]: JSON.parse(this.getData()),
+      } as unknown as WyomingEvent["event"];
       let p: WyomingEvent = WyomingEvent.create({
         rawJson: this.toString(),
         payload: this.getPayload(),
-        event: {
-          oneofKind: kind,
-          [kind]: JSON.parse(this.getData()),
-        },
+        event,
       });
       if (!p.event.oneofKind) {
         Logger.warning(`Wyoming event type '${kind}' not defined!`);

@@ -1,0 +1,13 @@
+{
+  "domain": "hass_display",
+  "name": "HassDisplay",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["websocket_api"],
+  "documentation": "https://github.com/petrh/HassDisplay",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/petrh/HassDisplay/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

@@ -75,7 +75,9 @@ class NativeManager_ {
   killService = () => {
     try {
       BackgroundTaskModule.stopService();
-    } catch (e) {}
+    } catch (e) {
+      // The service may not have been started yet; ignore.
+    }
   };
 
   // start the task

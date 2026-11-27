@@ -13,7 +13,7 @@ class PCMPlayer_ {
   // https://github.com/clshortfuse/react-native-pcm-audio
   startAudioStream = (pcmOptions: any): Promise<number> => {
     return new Promise<number>((resolve, reject) => {
-      var callback = (event: string, data: any) => {
+      const callback = (event: string, data: any) => {
         switch (event) {
           case "onSessionId":
             /* start playing audio immediately */
@@ -41,7 +41,7 @@ class PCMPlayer_ {
       return;
     }
     /* write pcm samples here */
-    var base64Data = Buffer.from(samples).toString("base64");
+    const base64Data = Buffer.from(samples).toString("base64");
     await PcmAudio.write(id, base64Data);
   };
 

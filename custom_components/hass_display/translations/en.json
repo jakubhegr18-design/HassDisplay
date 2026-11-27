@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect a HassDisplay device",
+        "description": "Add the Android device running the HassDisplay app.",
+        "data": {
+          "name": "Name",
+          "device_id": "Device ID (optional)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This HassDisplay device is already configured."
+    },
+    "error": {
+      "invalid_name": "Enter a name."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HassDisplay options",
+        "data": {
+          "name": "Name",
+          "device_id": "Device ID (optional)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_level": {"name": "Battery level"},
+      "battery_temperature": {"name": "Battery temperature"},
+      "battery_health": {"name": "Battery health"},
+      "battery_charging": {"name": "Battery charging"},
+      "charge_limit_mode": {"name": "Charge limit mode"},
+      "screen_on": {"name": "Screen on"},
+      "wake_word": {"name": "Wake word"},
+      "listening": {"name": "Listening"}
+    },
+    "number": {
+      "charge_limit_percent": {"name": "Charge limit percent"},
+      "resume_charge_percent": {"name": "Resume charge percent"},
+      "screen_brightness": {"name": "Screen brightness"}
+    },
+    "switch": {
+      "screen_on": {"name": "Screen on"},
+      "charging_limit_enabled": {"name": "Charging limit enabled"}
+    },
+    "select": {
+      "charge_limit_mode": {"name": "Charge limit mode"},
+      "wake_word": {"name": "Wake word"}
+    },
+    "media_player": {
+      "voice": {"name": "Voice prompts"}
+    }
+  }
+}
