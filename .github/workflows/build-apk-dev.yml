@@ -1,6 +1,12 @@
 name: react-native-android-build-dev-apk
 on:
   push:
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   install-and-test:
     runs-on: ubuntu-latest
@@ -8,39 +14,54 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install npm dependencies
         run: |
-          cd app && npm install
+          cd app && npm ci
   build-android:
     needs: install-and-test
     runs-on: ubuntu-latest
     container: reactnativecommunity/react-native-android
     steps:
       - uses: actions/checkout@v4
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Install npm dependencies
         run: |
           apt-get update && apt-get install -y npm
-          cd app && npm install
+          cd app && npm ci
       - name: Build Android Release
         run: |
-          cd app/android && ./gradlew assembleRelease
+          cd app/android
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            if ./gradlew assembleRelease --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed - retrying after a short pause (transient Maven Central 429s happen)."
+              sleep 15
+            fi
+          done
+          echo "All build attempts failed."
+          exit 1
       - name: Upload Artifact
-        if: ${{ !env.ACT }}
         uses: actions/upload-artifact@v4
         with:
-          name: app-latest.apk
-          path: app/android/app/build/outputs/apk/release/
+          name: hassdisplay-latest.apk
+          path: app/android/app/build/outputs/apk/release/app-release.apk
       - name: Upload to B2 by SHA
+        if: ${{ secrets.B2_APPKEY_ID != '' && secrets.B2_APPKEY_SECRET != '' && secrets.B2_BUCKET != '' }}
         uses: jeffc/backblaze-b2-upload-action@testing
         with:
           key_id: ${{ secrets.B2_APPKEY_ID }}
           application_key: ${{ secrets.B2_APPKEY_SECRET }}
           bucket_name: ${{ secrets.B2_BUCKET }}
-          remote_path: hassmic-artifacts/by-hash/hassmic-${{ github.sha }}.apk
+          remote_path: hassdisplay-artifacts/by-hash/hassdisplay-${{ github.sha }}.apk
           file_path: app/android/app/build/outputs/apk/release/app-release.apk
       - name: Upload to B2 by Branch
+        if: ${{ secrets.B2_APPKEY_ID != '' && secrets.B2_APPKEY_SECRET != '' && secrets.B2_BUCKET != '' }}
         uses: jeffc/backblaze-b2-upload-action@testing
         with:
           key_id: ${{ secrets.B2_APPKEY_ID }}
           application_key: ${{ secrets.B2_APPKEY_SECRET }}
           bucket_name: ${{ secrets.B2_BUCKET }}
-          remote_path: hassmic-artifacts/by-branch/hassmic-${{ github.ref_name }}.apk
+          remote_path: hassdisplay-artifacts/by-branch/hassdisplay-${{ github.ref_name }}.apk
           file_path: app/android/app/build/outputs/apk/release/app-release.apk
