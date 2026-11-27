@@ -1,96 +1,128 @@
 # HassDisplay
 
-> **Fork notice:** This is a fork of [jeffc/hassmic](https://github.com/jeffc/hassmic),
-> licensed under [CC BY-SA 4.0](LICENSE). Credit for the original Wyoming
-> voice-satellite work goes to Jeff Cooper. HassDisplay keeps that voice engine and
-> adds a HA dashboard, screensaver, timers, a listening chime, local wake word,
-> and battery-care controls. See [DEVELOPMENT.md](DEVELOPMENT.md) for the roadmap.
+[![Build HassDisplay APK](https://github.com/jakubhegr18-design/HassDisplay/actions/workflows/build-apk-dev.yml/badge.svg)](https://github.com/jakubhegr18-design/HassDisplay/actions/workflows/build-apk-dev.yml)
 
-## Original HassMic README (retained for attribution and context)
+HassDisplay turns an old Android phone or tablet into a **Home Assistant voice satellite and wall display**. It keeps the Wyoming voice transport from HassMic and adds a Home Assistant dashboard client, secure long-lived-token storage, and a new `hass_display` integration.
 
-# HassMic
+> **Fork notice:** This project is derived from [jeffc/hassmic](https://github.com/jeffc/hassmic) by Jeff Cooper, licensed under [CC BY-SA 4.0](LICENSE). The original Wyoming satellite work, Android audio/service code, and protobuf protocol are retained and extended here. Full attribution is in [NOTICE.md](NOTICE.md).
 
-Hassmic (HM) is an Android application and [Home
-Assistant](https://home-assistant.io) designed to run on devices acting as Home
-Assistant voice assistant satellites. It does this with two parts:
+---
 
-- The HassMic App runs a [Wyoming](https://github.com/rhasspy/wyoming)
-  satellite (port 10700), which can be auto-detected and set up by Home Assistant. This can
-  be used entirely independently of the HassMic Integration if you want.
-- The HassMic App also listens for a connection from the HassMic integration (port 11700),
-  which can be installed by adding this repository in [HACS](https://hacs.xyz)
-  (or by copying the `custom_components/hassmic` directory into the appropriate
-  place in your configuration directory). This provides a few advantages:
-    - Using the integration, you can control the volume of the text-to-speech
-      responses.
-    - The integration also provides a `media_player` with its own independent
-      volume control, which will automatically pause and resume when the voice
-      assist is activated
-    - The integration provides more sensors about the state of the client,
-      including instrumentation that can help with debugging or deeper
-      integration of a HM device.
+## What works today
 
-The following features are planned, but **not currently implemented**:
+- **Wyoming satellite** on port `10700`, discoverable by Home Assistant.
+- **Legacy HassMic/Cheyenne protocol** on port `11700` is still present for compatibility.
+- **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
+- **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
+- **Foreground background service** so the satellite can keep running, plus boot autostart.
+- **Automatic APK builds** on every push and downloadable releases on version tags.
 
-- Timer support
-- Local wakeword support
+## Being built next
 
-Some caveats to using the app include:
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
-- Automatically starting on Android 12+ fails in an annoying way: the service
-  auto-starts, but can't access the microphone. This is a security feature
-  added to Android that I don't have a great solution for (no auto-start
-  services can access the microphone unless they also start a UI).
-- There's not really a "UI" to speak of. Opening the app gives some diagnostic
-  information and a single toggle switch. You **must** enable running in the
-  background, since that's where all the work happens. If running in the
-  background isn't enabled, the app does nothing.
+- Dashboard views driven by HA entity subscriptions
+- Screensaver with clock and photos from a device gallery/folder
+- Listening chime and Wyoming timer handling
+- Local `micro_wake_word` wake word
+- Battery-care modes without root
+- Optional local web management with an enable/disable switch and PIN/password
+
+---
+
+## Installing
+
+### 1. Install the Home Assistant integration
+
+HassDisplay ships a HACS-compatible custom integration.
+
+1. In HACS, add `https://github.com/jakubhegr18-design/HassDisplay` as a **custom repository** of type **Integration**.
+2. Install **HassDisplay Integration**.
+3. Restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and search for **HassDisplay**.
+
+You can also copy `custom_components/hass_display` into `<config>/custom_components/` manually.
+
+### 2. Install the Android app
+
+1. Download the APK from the latest GitHub Actions artifact or a `v*` GitHub Release.
+2. Install it on the Android device and grant **microphone** and **notifications** permissions.
+3. Open the app once. This matters on Android 12+: the service can auto-start, but it cannot access the microphone until the UI has been opened at least once.
+4. Enter your Home Assistant URL, for example `http://192.168.1.10:8123`, and a **long-lived access token** from your HA profile. Tap **Save & connect**.
+5. Turn on **Enable running in background**. Without this, the app does nothing.
+
+The device should then appear in Home Assistant as a Wyoming satellite, and the `hass_display` entities should become available.
+
+---
+
+## Getting an APK
+
+The workflow at `.github/workflows/build-apk-dev.yml` builds automatically:
+
+- **Every push** → an artifact named `hassdisplay-latest.apk`.
+- **Every tag starting with `v`** → a GitHub Release with `app-release.apk` attached and generated release notes.
+- **Manual runs** → use the **Run workflow** button on the Actions page.
+
+The build job retries up to three times to survive transient Maven Central rate limits, caches Gradle dependencies, and uses `npm ci` for reproducible installs.
+
+---
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | React Native Android application |
+| `app/app/` | TypeScript app code: HA client, settings, Wyoming/Cheyenne servers, UI |
+| `app/android/` | Native Android project and service code |
+| `custom_components/hass_display/` | Home Assistant custom integration |
+| `proto/` | Protobuf definitions for the legacy HassMic protocol |
+| `.github/workflows/build-apk-dev.yml` | Automatic APK build and release workflow |
+| `DEVELOPMENT.md` | Roadmap and local build instructions |
+| `NOTICE.md` | Fork attribution |
+
+---
+
+## Building locally
+
+Requires Node 18+, JDK 21 (Android Studio JBR works), and Android SDK 35.
+
+```powershell
+cd app
+npm.cmd install
+cd android
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat assembleRelease --no-daemon
+```
+
+The APK is written to `app/android/app/build/outputs/apk/release/app-release.apk`. Use `installRelease` instead of `assembleRelease` to install directly over ADB. More details are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Useful checks before pushing:
+
+```powershell
+cd app
+npm.cmd run typecheck
+npm.cmd run lint
+```
+
+---
+
+## Protocol notes
+
+HassDisplay speaks two TCP protocols:
+
+- **Wyoming** on port `10700` — the modern Home Assistant voice-satellite protocol.
+- **Cheyenne** on port `11700` — the original HassMic integration protocol. The name is an outdated pun from early HassMic versions; the protocol is protobuf-based, with messages encoded to binary, base64-encoded, and sent as newline-separated strings. There is no handshaking; client and server messages are handled independently, and the client sends periodic pings.
+
+See `proto/hassmic.proto` for the message definitions.
+
+---
 
 ## License
 
 [![CC BY-SA 4.0][cc-by-sa-shield]][cc-by-sa]
 
-This work is licensed under a
-[Creative Commons Attribution-ShareAlike 4.0 International License][cc-by-sa].
-
-[![CC BY-SA 4.0][cc-by-sa-image]][cc-by-sa]
+This work is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License][cc-by-sa]. Original HassMic code remains attributed to Jeff Cooper; see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
 
 [cc-by-sa]: http://creativecommons.org/licenses/by-sa/4.0/
-[cc-by-sa-image]: https://licensebuttons.net/l/by-sa/4.0/88x31.png
 [cc-by-sa-shield]: https://img.shields.io/badge/License-CC%20BY--SA%204.0-lightgrey.svg
-
-## Dev Tips
-
-This project is built on React Native and uses a substantial amount of native
-code. Vestiges of expo infrastructure still exist, but expo commands won't work.
-
-To build an APK use,
-
-```
-cd android
-./gradlew assembleRelease
-```
-
-The built APK will be at `android/app/build/outputs/apk/release/app-release.apk`
-
-You can also use `installRelease` instead of `assembleRelease` to install the
-built package to a device connected via adb.
-
-## HM Protocol Notes
-
-The HassMic client and server communicate using a slightly strange paradigm
-based on protocol buffers (defined in the `proto/` directory). The server sends
-`ServerMessage` messages to the client, and the client sends `ClientMessage`s
-to the server. Because of a strange bug that I never quite got to the bottom of
-with sending raw binary data back and forth, these protos are marshalled to
-their binary forms and then base64-encoded, and sent over the wire as
-newline-separated strings. There is no handshaking involved; client messages and
-server messages are handled by separate threads on both ends. The client also
-sends a periodic `ping` to let the server know it's still connected, even if
-it's not sending audio data.
-
-If you're reading the code and come across the name `Cheyenne`, you've found the
-HassMic integration protocol. That name is an outdated pun -- in early versions
-of Hassmic, the protocol was based around the core of the Wyoming protocol. It
-has since been rewritten and no longer resembles Wyoming, but for the moment the
-name persists.
