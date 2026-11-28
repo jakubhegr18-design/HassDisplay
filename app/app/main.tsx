@@ -82,6 +82,7 @@ export default function Index() {
   const [ignoringBattery, setIgnoringBattery] = useState(true);
   const [deviceMessage, setDeviceMessage] = useState("");
   const didSeedDashboard = useRef(false);
+  const batteryPrompted = useRef(false);
   const {panHandlers} = useTwoFingerSwipe({
     onOpen: () => setQuickMenuOpen(true),
   });
@@ -191,11 +192,24 @@ export default function Index() {
       await ManagementServer.setEnabled(enabled);
       setManagementEnabled(enabled);
       setManagementUrl(enabled ? await ManagementServer.getUrl() : "");
-      setManagementMessage(
-        enabled
-          ? "Web management enabled on port 8088."
-          : "Web management disabled."
-      );
+      if (
+        enabled &&
+        !batteryPrompted.current &&
+        !(await DeviceCompat.isIgnoringBatteryOptimizations())
+      ) {
+        batteryPrompted.current = true;
+        setManagementMessage(
+          "Web management enabled. Allow battery exemption so it stays reachable with the screen off."
+        );
+        await DeviceCompat.openBatteryOptimizationSettings();
+        await refreshBattery();
+      } else {
+        setManagementMessage(
+          enabled
+            ? "Web management enabled on port 8088."
+            : "Web management disabled."
+        );
+      }
     } catch (e: any) {
       setManagementMessage(`Unable to change management state: ${e?.message ?? e}`);
     }

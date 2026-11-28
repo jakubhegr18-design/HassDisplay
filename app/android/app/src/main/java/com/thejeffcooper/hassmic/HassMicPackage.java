@@ -22,6 +22,7 @@ public class HassMicPackage implements ReactPackage {
     modules.add(new BackgroundTaskModule(reactContext));
     modules.add(new SecureStorageModule(reactContext));
     modules.add(new DeviceCompatModule(reactContext));
+    modules.add(new WakeLockModule(reactContext));
 
     return modules;
   }

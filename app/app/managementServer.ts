@@ -16,6 +16,7 @@ import {
   validatePin,
 } from './managementSettings';
 import {Settings} from './settings';
+import {WakeLock} from './wakeLock';
 import {WyomingServer} from './wyoming';
 
 const Logger = new HMLogger('managementServer.ts');
@@ -344,6 +345,9 @@ class ManagementServer_ {
     if (!(await ManagementSettings.isEnabled())) {
       return;
     }
+    // Android suspends the JS thread when the screen is off, which would make
+    // the TCP server accept connections but never answer them ("Failed to fetch").
+    WakeLock.acquire('Management');
     try {
       this.server = TcpSocket.createServer(socket => this.onConnection(socket));
       this.server.on('error', err => Logger.error(`Management server error: ${err}`));
@@ -353,6 +357,7 @@ class ManagementServer_ {
       );
     } catch (e) {
       this.server = null;
+      WakeLock.release();
       Logger.error(`Unable to start management server: ${e}`);
     }
   };
@@ -363,6 +368,7 @@ class ManagementServer_ {
     this.sessions.clear();
     this.buffers.clear();
     if (!server) {
+      WakeLock.release();
       return;
     }
     await new Promise<void>(resolve => {
@@ -372,6 +378,7 @@ class ManagementServer_ {
         resolve();
       }
     });
+    WakeLock.release();
     Logger.info('Management server stopped');
   };
 
@@ -774,8 +781,7 @@ class ManagementServer_ {
           typeof data.haToken === 'string' && data.haToken
             ? data.haToken
             : await HASettings.getToken();
-        await HAClient.connect(url, tokenValue);
-        await HAClient.getStates();
+        await HAClient.testConnection(url, tokenValue);
         this.respondJson(socket, 200, {message: 'Connected to Home Assistant'});
       } catch (e: any) {
         this.respondJson(socket, 400, {

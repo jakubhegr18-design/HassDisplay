@@ -164,6 +164,9 @@ class HAClient_ {
         }
         if (msg.type === 'auth_invalid') {
           this.shouldReconnect = false;
+          ws.onclose = null;
+          ws.close();
+          this.ws = null;
           this.setState('error');
           fail(new Error(msg.message ?? 'Home Assistant rejected the token'));
           return;
@@ -171,18 +174,20 @@ class HAClient_ {
         this.handleMessage(msg);
       };
 
-      ws.onerror = () => {
+      ws.onerror = (ev: any) => {
         this.setState('error');
-        fail(new Error('Home Assistant WebSocket error'));
+        const detail = ev?.message ? ` (${ev.message})` : '';
+        fail(new Error(`WebSocket error connecting to ${this.url}${detail}`));
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev: any) => {
         this.ws = null;
         this.entitySubIds.forEach(id => this.eventListeners.delete(id));
         this.entitySubIds.clear();
         this.rejectPending(new Error('Home Assistant connection closed'));
         this.setState('disconnected');
-        fail(new Error('Home Assistant connection closed'));
+        const code = ev?.code ? ` (code ${ev.code})` : '';
+        fail(new Error(`Connection to ${this.url} closed${code}`));
         if (this.shouldReconnect) {
           this.scheduleReconnect();
         }
@@ -377,6 +382,58 @@ class HAClient_ {
     this.eventListeners.delete(subscription);
     this.entitySubIds.delete(subscription);
     await this.call('unsubscribe_events', {subscription});
+  };
+
+  /** Verify credentials without touching the live dashboard connection. */
+  testConnection = (url: string, token: string): Promise<void> => {
+    const wsUrl = toWebSocketUrl(url);
+    return new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(`${wsUrl}/api/websocket`);
+      let settled = false;
+      const finish = (error?: Error): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        try {
+          ws.close();
+        } catch (_) {
+          // Already closed.
+        }
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+      const timer = setTimeout(() => {
+        finish(new Error(`Timed out connecting to ${wsUrl}`));
+      }, 15000);
+
+      ws.onmessage = ev => {
+        let msg: any;
+        try {
+          msg = JSON.parse(String(ev.data));
+        } catch (_) {
+          return;
+        }
+        if (msg.type === 'auth_required') {
+          ws.send(JSON.stringify({type: 'auth', access_token: token}));
+        } else if (msg.type === 'auth_ok') {
+          finish();
+        } else if (msg.type === 'auth_invalid') {
+          finish(new Error(msg.message ?? 'Home Assistant rejected the token'));
+        }
+      };
+      ws.onerror = (ev: any) => {
+        const detail = ev?.message ? ` (${ev.message})` : '';
+        finish(new Error(`WebSocket error connecting to ${wsUrl}${detail}`));
+      };
+      ws.onclose = () => {
+        finish(new Error(`Connection to ${wsUrl} closed`));
+      };
+    });
   };
 
   /** Push state into the hass_display integration. */

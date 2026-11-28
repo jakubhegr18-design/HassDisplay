@@ -93,6 +93,8 @@ Notes:
 - On Android 12+, the background service starts after boot but the microphone stays unavailable until you open the app once.
 - Native charge-limit settings are only available on Pixel/AOSP 15+ devices. On the devices above, battery care is monitor-only plus these vendor settings; there is no guaranteed hardware charge cap.
 - On MIUI, `adb install` may fail with `INSTALL_FAILED_USER_RESTRICTED`. Enable **Developer options → Install via USB**, or install the APK from the file manager.
+- If Home Assistant is served over plain `http://` (including `http://...` on port 80), the app allows cleartext traffic so the `ws://` dashboard connection works. Using `https://` is still recommended when available.
+- Web management needs the app to keep running while the screen is off. On MIUI, set **No restrictions** / **Ignore battery optimizations** for HassDisplay; otherwise the page can show “Failed to fetch” after the device sleeps. Enabling web management in the app prompts for this exemption automatically.
 
 ---
 
