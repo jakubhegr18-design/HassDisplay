@@ -10,7 +10,12 @@ MANUFACTURER = "HassDisplay"
 MODEL = "Android display client"
 
 CONF_NAME = "name"
+CONF_HOST = "host"
+CONF_PORT = "port"
 CONF_DEVICE_ID = "device_id"
+
+# Legacy Cheyenne port advertised by the Android app over zeroconf.
+HASSMIC_PORT = 11700
 
 PLATFORMS = [
     Platform.SENSOR,

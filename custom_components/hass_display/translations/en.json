@@ -3,15 +3,28 @@
     "step": {
       "user": {
         "title": "Connect a HassDisplay device",
-        "description": "Add the Android device running the HassDisplay app.",
+        "description": "Enter the tablet's IP address, or wait for it to be discovered automatically. A device ID is created for you.",
         "data": {
           "name": "Name",
-          "device_id": "Device ID (optional)"
+          "host": "IP address or hostname",
+          "device_id": "Device ID (advanced, optional)"
+        },
+        "data_description": {
+          "host": "For example 192.168.1.125. Leave blank to create an entry without an address.",
+          "device_id": "Only needed if you are re-adding a previously paired tablet."
+        }
+      },
+      "confirm": {
+        "title": "Found a HassDisplay device",
+        "description": "A tablet was discovered at {host}:{port}. Give it a name to finish pairing.",
+        "data": {
+          "name": "Name"
         }
       }
     },
     "abort": {
-      "already_configured": "This HassDisplay device is already configured."
+      "already_configured": "This HassDisplay device is already configured.",
+      "invalid_host": "The discovered device did not report a valid address. Try adding it manually by IP."
     },
     "error": {
       "invalid_name": "Enter a name."
@@ -21,9 +34,9 @@
     "step": {
       "init": {
         "title": "HassDisplay options",
+        "description": "Change how this tablet appears in Home Assistant.",
         "data": {
-          "name": "Name",
-          "device_id": "Device ID (optional)"
+          "name": "Name"
         }
       }
     }

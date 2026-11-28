@@ -123,7 +123,8 @@ HassDisplay ships a HACS-compatible custom integration. Click the **Add to HACS*
 1. In HACS, add `https://github.com/jakubhegr18-design/HassDisplay` as a **custom repository** of type **Integration**.
 2. Install **HassDisplay Integration**.
 3. Restart Home Assistant.
-4. Go to **Settings → Devices & services → Add integration** and search for **HassDisplay**.
+4. When the Android app is running on the same network, Home Assistant discovers it automatically — click **Configure** on the discovered **HassDisplay** device and give it a name.
+5. To add it manually, go to **Settings → Devices & services → Add integration**, search for **HassDisplay**, and enter the tablet's **IP address** (for example `192.168.1.125`). You do **not** need a device ID; one is generated for you. The device ID field is only for re-adding a tablet you paired before.
 
 You can also copy `custom_components/hass_display` into `<config>/custom_components/` manually.
 
