@@ -11,6 +11,7 @@ export const MANAGEMENT_PORT = 8088;
 export const STORAGE_KEY_MGMT_ENABLED = 'hassdisplay.management.enabled';
 export const STORAGE_KEY_MGMT_PIN_SALT = 'hassdisplay.management.pin.salt';
 export const STORAGE_KEY_MGMT_PIN_HASH = 'hassdisplay.management.pin.hash';
+export const STORAGE_KEY_DASHBOARD_ENTITIES = 'hassdisplay.dashboard.entities';
 export const AUDIO_INFO = {
   // samples per second
   rate: 16000,

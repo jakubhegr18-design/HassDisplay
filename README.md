@@ -18,6 +18,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Wyoming satellite** on port `10700`, discoverable by Home Assistant.
 - **Legacy HassMic/Cheyenne protocol** on port `11700` is still present for compatibility.
 - **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
+- **Live dashboard views** with entity cards, category tabs (All/Lights/Sensors/Climate/Media/Covers), suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
@@ -27,11 +28,23 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
-- Dashboard views driven by HA entity subscriptions
 - Screensaver with clock and photos from a device gallery/folder
 - Listening chime and Wyoming timer handling
 - Local `micro_wake_word` wake word
 - Battery-care modes without root
+
+---
+
+## Dashboard
+
+Once the app is connected to Home Assistant (see below), the **Dashboard** section shows live entity cards:
+
+- Cards update automatically through HA's `subscribe_entities` WebSocket feed.
+- Tabs filter cards by domain: **All**, **Lights**, **Sensors**, **Climate**, **Media**, and **Covers**.
+- On first connect, the app picks a set of suggested cards. Use **Suggested cards** to reload them, add any entity by ID (e.g. `light.kitchen`), or remove cards individually.
+- Lights, switches, fans, input booleans, automations, and covers show an **On/Off** button; other entities are read-only.
+
+The selected cards are stored on the device, so you can configure the dashboard once from the app and leave the tablet on a wall.
 
 ---
 

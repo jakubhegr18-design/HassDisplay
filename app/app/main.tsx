@@ -17,11 +17,21 @@ import { CheyenneSocket } from "./cheyenne";
 import { NetworkInfo } from "react-native-network-info";
 import { WyomingServer } from "./wyoming";
 import { Settings } from "./settings";
-import { HAClient, HAConnectionState } from "./haClient";
+import { HAClient, HAConnectionState, HAEntity } from "./haClient";
 import { HASettings } from "./haSettings";
+import {
+  DASHBOARD_TABS,
+  DashboardSettings,
+  DashboardView,
+  entitiesForView,
+  formatState,
+  isToggleable,
+  suggestedEntities,
+  toggleService,
+} from "./dashboard";
 import { ManagementServer } from "./managementServer";
 import { ManagementSettings, validatePin } from "./managementSettings";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { SavedSettings } from "./proto/hassmic";
 
 // note - patched version from
@@ -55,6 +65,15 @@ export default function Index() {
   const [managementPin, setManagementPin] = useState("");
   const [managementUrl, setManagementUrl] = useState("");
   const [managementMessage, setManagementMessage] = useState("");
+  const [entities, setEntities] = useState<Record<string, HAEntity>>({});
+  const [registryNames, setRegistryNames] = useState<Record<string, string>>(
+    {}
+  );
+  const [dashboardEntities, setDashboardEntities] = useState<string[]>([]);
+  const [dashboardView, setDashboardView] = useState<DashboardView>("all");
+  const [newEntityId, setNewEntityId] = useState("");
+  const [dashboardMessage, setDashboardMessage] = useState("");
+  const didSeedDashboard = useRef(false);
 
   // check audio permission silently
   const checkAudioPermission = async (): Promise<boolean> => {
@@ -188,6 +207,61 @@ export default function Index() {
     }
   };
 
+  const refreshRegistry = async () => {
+    try {
+      const list = await HAClient.listEntitiesForDisplay();
+      const names: Record<string, string> = {};
+      (Array.isArray(list) ? list : []).forEach((entry: any) => {
+        if (entry?.entity_id && entry.name) {
+          names[entry.entity_id] = entry.name;
+        }
+      });
+      setRegistryNames(names);
+    } catch (e) {
+      // Friendly names are optional; entity attributes provide a fallback.
+    }
+  };
+
+  const addDashboardEntity = async () => {
+    try {
+      await DashboardSettings.add(newEntityId);
+      setDashboardEntities(await DashboardSettings.getSelected());
+      setNewEntityId("");
+      setDashboardMessage("Card added");
+    } catch (e: any) {
+      setDashboardMessage(e?.message ?? String(e));
+    }
+  };
+
+  const removeDashboardEntity = async (id: string) => {
+    await DashboardSettings.remove(id);
+    setDashboardEntities(await DashboardSettings.getSelected());
+  };
+
+  const resetDashboard = async () => {
+    const suggested = suggestedEntities(entities);
+    await DashboardSettings.setSelected(suggested);
+    setDashboardEntities(await DashboardSettings.getSelected());
+    setDashboardMessage(
+      suggested.length
+        ? "Suggested cards loaded"
+        : "No entities available yet"
+    );
+  };
+
+  const toggleEntity = async (entity: HAEntity) => {
+    const {domain, service} = toggleService(entity.entity_id);
+    try {
+      await HAClient.callService(domain, service, {
+        entityId: entity.entity_id,
+      });
+    } catch (e: any) {
+      setDashboardMessage(
+        `Could not toggle ${entity.entity_id}: ${e?.message ?? e}`
+      );
+    }
+  };
+
   // useEffect(..., []) means this code will be called once on component mount
   // (or twice in dev mode, maybe?). Do the setup stuff here.
   useEffect(() => {
@@ -197,6 +271,28 @@ export default function Index() {
     Settings.registerSettingsChangedCallback(settingsUpdated);
 
     const unsubscribeHaState = HAClient.onStateChanged(setHaState);
+
+    const handleEntities = (next: Record<string, HAEntity>) => {
+      setEntities(next);
+      if (!didSeedDashboard.current && Object.keys(next).length > 0) {
+        didSeedDashboard.current = true;
+        DashboardSettings.waitForReady().then(async () => {
+          const selected = await DashboardSettings.getSelected();
+          if (selected.length === 0) {
+            const suggested = suggestedEntities(next);
+            if (suggested.length) {
+              await DashboardSettings.setSelected(suggested);
+              setDashboardEntities(await DashboardSettings.getSelected());
+            }
+          }
+        });
+      }
+    };
+    const unsubscribeEntities = HAClient.onEntitiesChanged(handleEntities);
+
+    DashboardSettings.waitForReady().then(async () => {
+      setDashboardEntities(await DashboardSettings.getSelected());
+    });
 
     HASettings.waitForReady().then(async () => {
       const [url, token] = await Promise.all([
@@ -244,9 +340,16 @@ export default function Index() {
 
     return () => {
       unsubscribeHaState();
+      unsubscribeEntities();
       HAClient.disconnect();
     };
   }, []);
+
+  useEffect(() => {
+    if (haState === "connected") {
+      refreshRegistry();
+    }
+  }, [haState]);
 
   // when background task is toggled on or off, start or stop it accordingly.
   useEffect(() => {
@@ -260,6 +363,12 @@ export default function Index() {
       }
     }
   }, [isBackgroundTaskEnabled]);
+
+  const visibleDashboardEntities = entitiesForView(
+    dashboardEntities,
+    entities,
+    dashboardView
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -303,6 +412,104 @@ export default function Index() {
               disabled={!haUrl || !haToken}
             />
           </View>
+        </View>
+
+        <Separator />
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Dashboard</Text>
+          {haState === "connected" ? (
+            <>
+              <ScrollView horizontal style={styles.tabRow}>
+                {DASHBOARD_TABS.map((tab) => (
+                  <View key={tab.key} style={styles.tabButton}>
+                    <Button
+                      title={tab.label}
+                      onPress={() => setDashboardView(tab.key)}
+                      disabled={dashboardView === tab.key}
+                    />
+                  </View>
+                ))}
+              </ScrollView>
+              {visibleDashboardEntities.length === 0 ? (
+                <Text style={styles.status}>
+                  No cards in this view. Add an entity below or reset to
+                  suggested cards.
+                </Text>
+              ) : (
+                <View style={styles.cardGrid}>
+                  {visibleDashboardEntities.map((id) => {
+                    const entity = entities[id];
+                    if (!entity) {
+                      return null;
+                    }
+                    const name =
+                      registryNames[id] ??
+                      entity.attributes?.friendly_name ??
+                      id;
+                    return (
+                      <View key={id} style={styles.card}>
+                        <Text style={styles.cardName} numberOfLines={1}>
+                          {name}
+                        </Text>
+                        <Text style={styles.cardState}>
+                          {formatState(entity)}
+                        </Text>
+                        <Text style={styles.cardId} numberOfLines={1}>
+                          {id}
+                        </Text>
+                        <View style={styles.cardActions}>
+                          {isToggleable(entity) ? (
+                            <Button
+                              title={entity.state === "on" ? "Off" : "On"}
+                              onPress={() => toggleEntity(entity)}
+                            />
+                          ) : (
+                            <Text style={styles.cardHint}>read only</Text>
+                          )}
+                          <Button
+                            title="Remove"
+                            onPress={() => removeDashboardEntity(id)}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+              <View style={styles.buttonRow}>
+                <TextInput
+                  style={styles.entityInput}
+                  value={newEntityId}
+                  onChangeText={setNewEntityId}
+                  placeholder="light.kitchen"
+                  placeholderTextColor="#888888"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <View style={styles.buttonSpacer} />
+                <Button title="Add card" onPress={addDashboardEntity} />
+              </View>
+              <View style={styles.buttonRow}>
+                <Button title="Suggested cards" onPress={resetDashboard} />
+                <View style={styles.buttonSpacer} />
+                <Button
+                  title="Clear"
+                  onPress={async () => {
+                    await DashboardSettings.setSelected([]);
+                    setDashboardEntities([]);
+                  }}
+                />
+              </View>
+              {dashboardMessage ? (
+                <Text style={styles.status}>{dashboardMessage}</Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.status}>
+              Connect to Home Assistant above to see dashboard cards.
+            </Text>
+          )}
         </View>
 
         <Separator />
@@ -441,5 +648,57 @@ const styles = StyleSheet.create({
     marginVertical: 8,
     borderBottomColor: "#737373",
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tabRow: {
+    flexDirection: "row",
+    marginBottom: 8,
+  },
+  tabButton: {
+    marginRight: 8,
+  },
+  cardGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  card: {
+    width: "48%",
+    marginRight: "2%",
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 8,
+    borderColor: "#b0b0b0",
+    borderWidth: 1,
+  },
+  cardName: {
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  cardState: {
+    fontSize: 20,
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  cardId: {
+    fontSize: 11,
+    color: "#666666",
+    marginBottom: 6,
+  },
+  cardActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  cardHint: {
+    fontSize: 12,
+    color: "#666666",
+  },
+  entityInput: {
+    flex: 1,
+    borderColor: "#737373",
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    color: "#000000",
   },
 });

@@ -149,6 +149,13 @@ class HAClient_ {
         if (msg.type === 'auth_ok') {
           this.setState('connected');
           this.reconnectAttempt = 0;
+          // Subscriptions do not survive a reconnect, so drop the old ones and
+          // re-establish the entity feed for every successful authentication.
+          this.entitySubIds.forEach(id => this.eventListeners.delete(id));
+          this.entitySubIds.clear();
+          this.subscribeEntities().catch(e =>
+            Logger.error(`Entity subscription failed: ${e}`),
+          );
           if (!settled) {
             settled = true;
             resolve();
@@ -171,6 +178,8 @@ class HAClient_ {
 
       ws.onclose = () => {
         this.ws = null;
+        this.entitySubIds.forEach(id => this.eventListeners.delete(id));
+        this.entitySubIds.clear();
         this.rejectPending(new Error('Home Assistant connection closed'));
         this.setState('disconnected');
         fail(new Error('Home Assistant connection closed'));
