@@ -18,7 +18,8 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Wyoming satellite** on port `10700`, discoverable by Home Assistant.
 - **Legacy HassMic/Cheyenne protocol** on port `11700` is still present for compatibility.
 - **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
-- **Live dashboard views** with entity cards, category tabs (All/Lights/Sensors/Climate/Media/Covers), suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
+- **Embedded Home Assistant frontend** as the main dashboard, signed in with your saved long-lived token through HA's supported external-auth API.
+- **Compact card mode** as a lightweight fallback, with category tabs, suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
 - **Two-finger swipe up from the bottom** opens a quick menu with actions, status, and a dedicated **Settings** page.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
@@ -38,14 +39,16 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
 ## Dashboard
 
-Once the app is connected to Home Assistant (see below), the **Dashboard** section shows live entity cards:
+Once the app is connected to Home Assistant (see below), the **Dashboard** shows the real Home Assistant frontend inside the app. It uses HA's `?external_auth=1` API: the frontend asks the app for credentials and the app supplies the long-lived token from secure storage. You get the same Lovelace views, cards, navigation, and controls as in a browser — no separate custom UI to maintain.
+
+If you prefer a lighter view, open **Settings → Dashboard style** and choose **Compact cards**. That mode shows live entity cards:
 
 - Cards update automatically through HA's `subscribe_entities` WebSocket feed.
 - Tabs filter cards by domain: **All**, **Lights**, **Sensors**, **Climate**, **Media**, and **Covers**.
 - On first connect, the app picks a set of suggested cards. Use **Suggested cards** to reload them, add any entity by ID (e.g. `light.kitchen`), or remove cards individually.
 - Lights, switches, fans, input booleans, automations, and covers show an **On/Off** button; other entities are read-only.
 
-The selected cards are stored on the device, so you can configure the dashboard once from the app and leave the tablet on a wall.
+The selected cards and dashboard style are stored on the device, so you can configure them once and leave the tablet on a wall.
 
 ---
 
@@ -62,7 +65,7 @@ The quick menu has:
 - A compact status line (HA, service, Wyoming, legacy)
 - **Settings** — opens the dedicated settings page
 
-The **Settings** page holds the HA connection (URL + long-lived token), web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
+The **Settings** page holds the HA connection (URL + long-lived token), dashboard style (Home Assistant UI or Compact cards), web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
 
 ---
 

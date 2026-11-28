@@ -26,6 +26,7 @@
     "react-native-pcm-audio": "github:jeffc/react-native-pcm-audio",
     "react-native-tcp-socket": "^6.2.0",
     "react-native-uuid": "^2.0.3",
+    "react-native-webview": "^13.13.5",
     "react-native-zeroconf": "^0.13.8",
     "web-streams-polyfill": "^4.1.0"
   },

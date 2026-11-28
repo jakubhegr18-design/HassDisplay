@@ -17,11 +17,13 @@ import { HAClient, HAConnectionState, HAEntity } from "./haClient";
 import { HASettings } from "./haSettings";
 import {
   DashboardSettings,
+  DashboardMode,
   DashboardView as DashboardViewKey,
   suggestedEntities,
   toggleService,
 } from "./dashboard";
 import DashboardView from "./DashboardView";
+import HaWebView from "./HaWebView";
 import { DeviceCompat, type DeviceInfo } from "./deviceCompat";
 import QuickMenu from "./QuickMenu";
 import SettingsView from "./SettingsView";
@@ -64,6 +66,7 @@ export default function Index() {
   );
   const [dashboardEntities, setDashboardEntities] = useState<string[]>([]);
   const [dashboardView, setDashboardView] = useState<DashboardViewKey>("all");
+  const [dashboardMode, setDashboardMode] = useState<DashboardMode>("ha");
   const [newEntityId, setNewEntityId] = useState("");
   const [dashboardMessage, setDashboardMessage] = useState("");
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
@@ -269,6 +272,11 @@ export default function Index() {
     setDashboardEntities([]);
   };
 
+  const changeDashboardMode = async (mode: DashboardMode) => {
+    await DashboardSettings.setMode(mode);
+    setDashboardMode(mode);
+  };
+
   const toggleEntity = async (entity: HAEntity) => {
     const {domain, service} = toggleService(entity.entity_id);
     try {
@@ -363,7 +371,12 @@ export default function Index() {
     const unsubscribeEntities = HAClient.onEntitiesChanged(handleEntities);
 
     DashboardSettings.waitForReady().then(async () => {
-      setDashboardEntities(await DashboardSettings.getSelected());
+      const [selected, mode] = await Promise.all([
+        DashboardSettings.getSelected(),
+        DashboardSettings.getMode(),
+      ]);
+      setDashboardEntities(selected);
+      setDashboardMode(mode);
     });
 
     HASettings.waitForReady().then(async () => {
@@ -432,23 +445,27 @@ export default function Index() {
       <StatusBar backgroundColor="#000000" />
       <View style={styles.root} {...panHandlers}>
         {activeView === "dashboard" ? (
-          <DashboardView
-            haState={haState}
-            entities={entities}
-            registryNames={registryNames}
-            selected={dashboardEntities}
-            view={dashboardView}
-            newEntityId={newEntityId}
-            message={dashboardMessage}
-            onViewChange={setDashboardView}
-            onNewEntityIdChange={setNewEntityId}
-            onAdd={addDashboardEntity}
-            onRemove={removeDashboardEntity}
-            onReset={resetDashboard}
-            onClear={clearDashboard}
-            onToggleEntity={toggleEntity}
-            onOpenSettings={openSettings}
-          />
+          dashboardMode === "ha" ? (
+            <HaWebView haUrl={haUrl} onOpenSettings={openSettings} />
+          ) : (
+            <DashboardView
+              haState={haState}
+              entities={entities}
+              registryNames={registryNames}
+              selected={dashboardEntities}
+              view={dashboardView}
+              newEntityId={newEntityId}
+              message={dashboardMessage}
+              onViewChange={setDashboardView}
+              onNewEntityIdChange={setNewEntityId}
+              onAdd={addDashboardEntity}
+              onRemove={removeDashboardEntity}
+              onReset={resetDashboard}
+              onClear={clearDashboard}
+              onToggleEntity={toggleEntity}
+              onOpenSettings={openSettings}
+            />
+          )
         ) : (
           <SettingsView
             hasAudioPermission={hasAudioPermission}
@@ -464,6 +481,8 @@ export default function Index() {
             haToken={haToken}
             haState={haState}
             haMessage={haMessage}
+            dashboardMode={dashboardMode}
+            onDashboardModeChange={changeDashboardMode}
             managementEnabled={managementEnabled}
             hasManagementPin={hasManagementPin}
             managementPin={managementPin}

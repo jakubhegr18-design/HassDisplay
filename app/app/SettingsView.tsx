@@ -6,11 +6,13 @@ import {
   Switch,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import type {ReactNode} from 'react';
 import {TaskState} from './backgroundtask';
 import {APP_VERSION} from './constants';
+import type {DashboardMode} from './dashboard';
 import type {DeviceInfo} from './deviceCompat';
 import type {HAConnectionState} from './haClient';
 
@@ -28,6 +30,8 @@ interface SettingsViewProps {
   haToken: string;
   haState: HAConnectionState;
   haMessage: string;
+  dashboardMode: DashboardMode;
+  onDashboardModeChange: (mode: DashboardMode) => void;
   managementEnabled: boolean;
   hasManagementPin: boolean;
   managementPin: string;
@@ -65,6 +69,8 @@ export default function SettingsView({
   haToken,
   haState,
   haMessage,
+  dashboardMode,
+  onDashboardModeChange,
   managementEnabled,
   hasManagementPin,
   managementPin,
@@ -136,6 +142,46 @@ export default function SettingsView({
             onPress={onTestHa}
             disabled={!haUrl || !haToken}
           />
+        </View>
+      </View>
+
+      <Separator />
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Dashboard style</Text>
+        <Text style={styles.status}>
+          The Home Assistant UI is the default. Compact cards are a lightweight
+          fallback made from your selected entities.
+        </Text>
+        <View style={styles.modeRow}>
+          <TouchableOpacity
+            style={[
+              styles.modeButton,
+              dashboardMode === 'ha' && styles.modeButtonActive,
+            ]}
+            onPress={() => onDashboardModeChange('ha')}>
+            <Text
+              style={[
+                styles.modeButtonText,
+                dashboardMode === 'ha' && styles.modeButtonTextActive,
+              ]}>
+              Home Assistant UI
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.modeButton,
+              dashboardMode === 'cards' && styles.modeButtonActive,
+            ]}
+            onPress={() => onDashboardModeChange('cards')}>
+            <Text
+              style={[
+                styles.modeButtonText,
+                dashboardMode === 'cards' && styles.modeButtonTextActive,
+              ]}>
+              Compact cards
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -331,6 +377,30 @@ const styles = StyleSheet.create({
   },
   buttonSpacer: {
     width: 12,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    marginVertical: 8,
+  },
+  modeButton: {
+    flex: 1,
+    borderColor: '#737373',
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  modeButtonActive: {
+    backgroundColor: '#03a9f4',
+    borderColor: '#03a9f4',
+  },
+  modeButtonText: {
+    color: '#000000',
+    fontWeight: '600',
+  },
+  modeButtonTextActive: {
+    color: '#ffffff',
   },
   separator: {
     marginVertical: 8,

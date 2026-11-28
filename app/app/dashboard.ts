@@ -1,11 +1,16 @@
 // Dashboard helpers: persisted card selection, entity categorization, and
 // formatting for Home Assistant states.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {STORAGE_KEY_DASHBOARD_ENTITIES} from './constants';
+import {
+  STORAGE_KEY_DASHBOARD_ENTITIES,
+  STORAGE_KEY_DASHBOARD_MODE,
+} from './constants';
 import {HAEntity} from './haClient';
 import {HMLogger} from './logger';
 
 const Logger = new HMLogger('dashboard.ts');
+
+export type DashboardMode = 'ha' | 'cards';
 
 export type DashboardView =
   | 'all'
@@ -82,6 +87,26 @@ class DashboardSettings_ {
       );
     } catch (e) {
       Logger.error(`Unable to save dashboard settings: ${e}`);
+    }
+  };
+
+  getMode = async (): Promise<DashboardMode> => {
+    await this.waitForReady();
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY_DASHBOARD_MODE);
+      return raw === 'cards' ? 'cards' : 'ha';
+    } catch (e) {
+      Logger.error(`Unable to read dashboard mode: ${e}`);
+      return 'ha';
+    }
+  };
+
+  setMode = async (mode: DashboardMode): Promise<void> => {
+    await this.waitForReady();
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_DASHBOARD_MODE, mode);
+    } catch (e) {
+      Logger.error(`Unable to save dashboard mode: ${e}`);
     }
   };
 
