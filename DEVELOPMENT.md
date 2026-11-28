@@ -12,7 +12,7 @@ git push -u origin dev
 
 - [x] Phase 0: baseline fork builds a release APK
 - [x] Phase 1: HA WebSocket client, secure token storage, new `hass_display` integration
-- [x] Phase 2: dashboard cards/pages
+- [x] Phase 2: dashboard cards/pages, two-finger quick menu, dedicated Settings page
 - [ ] Phase 3: screensaver (clock + photos) and listening chime
 - [ ] Phase 4: Wyoming timer events and integration bridge
 - [ ] Phase 5: local `micro_wake_word` wake word

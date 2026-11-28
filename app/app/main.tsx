@@ -1,17 +1,13 @@
 import {
-  Button,
   PermissionsAndroid,
   Platform,
   SafeAreaView,
-  ScrollView,
-  StyleSheet,
   StatusBar,
-  Switch,
+  StyleSheet,
   Text,
-  TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
-import { APP_VERSION } from "./constants";
 import { BackgroundTaskManager, TaskState } from "./backgroundtask";
 import { CheyenneSocket } from "./cheyenne";
 import { NetworkInfo } from "react-native-network-info";
@@ -20,25 +16,21 @@ import { Settings } from "./settings";
 import { HAClient, HAConnectionState, HAEntity } from "./haClient";
 import { HASettings } from "./haSettings";
 import {
-  DASHBOARD_TABS,
   DashboardSettings,
-  DashboardView,
-  entitiesForView,
-  formatState,
-  isToggleable,
+  DashboardView as DashboardViewKey,
   suggestedEntities,
   toggleService,
 } from "./dashboard";
+import DashboardView from "./DashboardView";
+import QuickMenu from "./QuickMenu";
+import SettingsView from "./SettingsView";
 import { ManagementServer } from "./managementServer";
 import { ManagementSettings, validatePin } from "./managementSettings";
 import { useState, useEffect, useRef } from "react";
 import { SavedSettings } from "./proto/hassmic";
+import { useTwoFingerSwipe } from "./useTwoFingerSwipe";
 
-// note - patched version from
-// https://github.com/jeffc/react-native-live-audio-stream
-import LiveAudioStream from "react-native-live-audio-stream";
-
-const Separator = () => <View style={styles.separator} />;
+type ActiveView = "dashboard" | "settings";
 
 const ANDROID_VERSION: number = +Platform.Version;
 
@@ -70,10 +62,15 @@ export default function Index() {
     {}
   );
   const [dashboardEntities, setDashboardEntities] = useState<string[]>([]);
-  const [dashboardView, setDashboardView] = useState<DashboardView>("all");
+  const [dashboardView, setDashboardView] = useState<DashboardViewKey>("all");
   const [newEntityId, setNewEntityId] = useState("");
   const [dashboardMessage, setDashboardMessage] = useState("");
+  const [activeView, setActiveView] = useState<ActiveView>("dashboard");
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const didSeedDashboard = useRef(false);
+  const {panHandlers} = useTwoFingerSwipe({
+    onOpen: () => setQuickMenuOpen(true),
+  });
 
   // check audio permission silently
   const checkAudioPermission = async (): Promise<boolean> => {
@@ -87,7 +84,6 @@ export default function Index() {
   // check notification permission silently
   const checkNotificationPermission = async (): Promise<boolean | null> => {
     if (ANDROID_VERSION < 33) {
-      // notification permission does not exist before API 33
       setHasNotificationPermission(null);
       return null;
     }
@@ -98,13 +94,12 @@ export default function Index() {
     return notify_ok;
   };
 
-  // ask for permissions, if need
+  // ask for permissions, if needed
   const requestPermissions = async () => {
     const audio_ok = await PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.RECORD_AUDIO
     );
     setHasAudioPermission(audio_ok == PermissionsAndroid.RESULTS.GRANTED);
-    console.log(`Audio permission: ${audio_ok}`);
 
     const notif_ok =
       ANDROID_VERSION < 33
@@ -117,21 +112,6 @@ export default function Index() {
         ? null
         : notif_ok == PermissionsAndroid.RESULTS.GRANTED
     );
-    console.log(`Notify permission: ${notif_ok}`);
-  };
-
-  const stopStream = async () => {
-    LiveAudioStream.stop();
-  };
-
-  const bgSwitchChanged = async (newValue: boolean) => {
-    console.log(`Background switch changed: ${newValue}`);
-    BackgroundTaskManager.setEnabled(newValue);
-    if (newValue) {
-      await BackgroundTaskManager.run();
-    } else {
-      BackgroundTaskManager.stop();
-    }
   };
 
   const settingsUpdated = async (newSettings: SavedSettings) => {
@@ -170,7 +150,7 @@ export default function Index() {
       setManagementPin("");
       setHasManagementPin(true);
       setManagementMessage(
-        "PIN/password saved. Use it to sign in from the management website.",
+        "PIN/password saved. Use it to sign in from the management website."
       );
     } catch (e: any) {
       setManagementMessage(`Unable to save PIN: ${e?.message ?? e}`);
@@ -200,10 +180,19 @@ export default function Index() {
       setManagementMessage(
         enabled
           ? "Web management enabled on port 8088."
-          : "Web management disabled.",
+          : "Web management disabled."
       );
     } catch (e: any) {
       setManagementMessage(`Unable to change management state: ${e?.message ?? e}`);
+    }
+  };
+
+  const toggleBackground = async (enabled: boolean) => {
+    BackgroundTaskManager.setEnabled(enabled);
+    if (enabled) {
+      await BackgroundTaskManager.run();
+    } else {
+      BackgroundTaskManager.stop();
     }
   };
 
@@ -243,10 +232,13 @@ export default function Index() {
     await DashboardSettings.setSelected(suggested);
     setDashboardEntities(await DashboardSettings.getSelected());
     setDashboardMessage(
-      suggested.length
-        ? "Suggested cards loaded"
-        : "No entities available yet"
+      suggested.length ? "Suggested cards loaded" : "No entities available yet"
     );
+  };
+
+  const clearDashboard = async () => {
+    await DashboardSettings.setSelected([]);
+    setDashboardEntities([]);
   };
 
   const toggleEntity = async (entity: HAEntity) => {
@@ -262,8 +254,38 @@ export default function Index() {
     }
   };
 
-  // useEffect(..., []) means this code will be called once on component mount
-  // (or twice in dev mode, maybe?). Do the setup stuff here.
+  const openSettings = () => {
+    setQuickMenuOpen(false);
+    setActiveView("settings");
+  };
+
+  const quickToggleBackground = async () => {
+    await toggleBackground(!isBackgroundTaskEnabled);
+    setQuickMenuOpen(false);
+  };
+
+  const quickReconnectHa = async () => {
+    await connectHa();
+    setQuickMenuOpen(false);
+  };
+
+  const quickToggleManagement = async () => {
+    if (!managementEnabled && !(await ManagementSettings.hasPin())) {
+      setQuickMenuOpen(false);
+      setActiveView("settings");
+      setManagementMessage("Set a PIN before enabling web management.");
+      return;
+    }
+    await toggleManagement(!managementEnabled);
+    setQuickMenuOpen(false);
+  };
+
+  const quickRefreshDashboard = async () => {
+    await refreshRegistry();
+    setQuickMenuOpen(false);
+  };
+
+  // useEffect(..., []) means this code will be called once on component mount.
   useEffect(() => {
     CheyenneSocket.setConnectionStateCallback(setIsCheyenneConnected);
     WyomingServer.setConnectionStateCallback(setIsWyomingConnected);
@@ -321,22 +343,14 @@ export default function Index() {
       setManagementMessage(`Unable to start management: ${e}`);
     });
 
-    // kill any existing instance of the background task (ie, task running even
-    // though the app was killed)
+    // kill any existing instance of the background task
     BackgroundTaskManager.kill();
 
     BackgroundTaskManager.setEnableStateCallback(setBackgroundTaskEnabled);
     BackgroundTaskManager.setTaskStateCallback(setBackgroundTaskState);
 
-    // checkAudioPermission and checkNotificationPermission should set their
-    // state state values, but in useEffect(..., []) that doesn't work. Using
-    // .then() solves that problem.
-    checkAudioPermission().then((ok) => {
-      setHasAudioPermission(ok);
-    });
-    checkNotificationPermission().then((ok) => {
-      setHasNotificationPermission(ok);
-    });
+    checkAudioPermission().then((ok) => setHasAudioPermission(ok));
+    checkNotificationPermission().then((ok) => setHasNotificationPermission(ok));
 
     return () => {
       unsubscribeHaState();
@@ -351,7 +365,6 @@ export default function Index() {
     }
   }, [haState]);
 
-  // when background task is toggled on or off, start or stop it accordingly.
   useEffect(() => {
     if (isBackgroundTaskEnabled) {
       if (backgroundTaskState != TaskState.RUNNING) {
@@ -364,234 +377,87 @@ export default function Index() {
     }
   }, [isBackgroundTaskEnabled]);
 
-  const visibleDashboardEntities = entitiesForView(
-    dashboardEntities,
-    entities,
-    dashboardView
-  );
-
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#000000" />
-      <ScrollView contentContainerStyle={styles.content}>
-        {hasAudioPermission ? null : (
-          <View style={styles.buttonRow}>
-            <Button title="Get Permissions" onPress={requestPermissions} />
-          </View>
+      <View style={styles.root} {...panHandlers}>
+        {activeView === "dashboard" ? (
+          <DashboardView
+            haState={haState}
+            entities={entities}
+            registryNames={registryNames}
+            selected={dashboardEntities}
+            view={dashboardView}
+            newEntityId={newEntityId}
+            message={dashboardMessage}
+            onViewChange={setDashboardView}
+            onNewEntityIdChange={setNewEntityId}
+            onAdd={addDashboardEntity}
+            onRemove={removeDashboardEntity}
+            onReset={resetDashboard}
+            onClear={clearDashboard}
+            onToggleEntity={toggleEntity}
+            onOpenSettings={openSettings}
+          />
+        ) : (
+          <SettingsView
+            hasAudioPermission={hasAudioPermission}
+            hasNotificationPermission={hasNotificationPermission}
+            localIP={localIP}
+            uuid={uuid}
+            micGain={micGain}
+            isBackgroundTaskEnabled={isBackgroundTaskEnabled}
+            backgroundTaskState={backgroundTaskState}
+            isWyomingConnected={isWyomingConnected}
+            isCheyenneConnected={isCheyenneConnected}
+            haUrl={haUrl}
+            haToken={haToken}
+            haState={haState}
+            haMessage={haMessage}
+            managementEnabled={managementEnabled}
+            hasManagementPin={hasManagementPin}
+            managementPin={managementPin}
+            managementUrl={managementUrl}
+            managementMessage={managementMessage}
+            onBack={() => setActiveView("dashboard")}
+            onRequestPermissions={requestPermissions}
+            onHaUrlChange={setHaUrl}
+            onHaTokenChange={setHaToken}
+            onSaveHa={saveHaSettings}
+            onTestHa={() => connectHa(haUrl, haToken)}
+            onManagementPinChange={setManagementPin}
+            onSavePin={saveManagementPin}
+            onToggleManagement={toggleManagement}
+            onToggleBackground={toggleBackground}
+          />
         )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Home Assistant connection</Text>
-          <Text style={styles.status}>State: {haState}</Text>
-          <TextInput
-            style={styles.input}
-            value={haUrl}
-            onChangeText={setHaUrl}
-            placeholder="http://homeassistant.local:8123"
-            placeholderTextColor="#888888"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <TextInput
-            style={styles.input}
-            value={haToken}
-            onChangeText={setHaToken}
-            placeholder="Long-lived access token"
-            placeholderTextColor="#888888"
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {haMessage ? <Text style={styles.message}>{haMessage}</Text> : null}
-          <View style={styles.buttonRow}>
-            <Button title="Save & connect" onPress={saveHaSettings} />
-            <View style={styles.buttonSpacer} />
-            <Button
-              title="Test"
-              onPress={() => connectHa(haUrl, haToken)}
-              disabled={!haUrl || !haToken}
-            />
-          </View>
-        </View>
+        <TouchableOpacity
+          style={styles.edgeHandle}
+          onPress={() => setQuickMenuOpen(true)}
+          accessibilityLabel="Open quick menu">
+          <View style={styles.edgeBar} />
+          <Text style={styles.edgeText}>Quick menu</Text>
+        </TouchableOpacity>
+      </View>
 
-        <Separator />
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Dashboard</Text>
-          {haState === "connected" ? (
-            <>
-              <ScrollView horizontal style={styles.tabRow}>
-                {DASHBOARD_TABS.map((tab) => (
-                  <View key={tab.key} style={styles.tabButton}>
-                    <Button
-                      title={tab.label}
-                      onPress={() => setDashboardView(tab.key)}
-                      disabled={dashboardView === tab.key}
-                    />
-                  </View>
-                ))}
-              </ScrollView>
-              {visibleDashboardEntities.length === 0 ? (
-                <Text style={styles.status}>
-                  No cards in this view. Add an entity below or reset to
-                  suggested cards.
-                </Text>
-              ) : (
-                <View style={styles.cardGrid}>
-                  {visibleDashboardEntities.map((id) => {
-                    const entity = entities[id];
-                    if (!entity) {
-                      return null;
-                    }
-                    const name =
-                      registryNames[id] ??
-                      entity.attributes?.friendly_name ??
-                      id;
-                    return (
-                      <View key={id} style={styles.card}>
-                        <Text style={styles.cardName} numberOfLines={1}>
-                          {name}
-                        </Text>
-                        <Text style={styles.cardState}>
-                          {formatState(entity)}
-                        </Text>
-                        <Text style={styles.cardId} numberOfLines={1}>
-                          {id}
-                        </Text>
-                        <View style={styles.cardActions}>
-                          {isToggleable(entity) ? (
-                            <Button
-                              title={entity.state === "on" ? "Off" : "On"}
-                              onPress={() => toggleEntity(entity)}
-                            />
-                          ) : (
-                            <Text style={styles.cardHint}>read only</Text>
-                          )}
-                          <Button
-                            title="Remove"
-                            onPress={() => removeDashboardEntity(id)}
-                          />
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-              <View style={styles.buttonRow}>
-                <TextInput
-                  style={styles.entityInput}
-                  value={newEntityId}
-                  onChangeText={setNewEntityId}
-                  placeholder="light.kitchen"
-                  placeholderTextColor="#888888"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <View style={styles.buttonSpacer} />
-                <Button title="Add card" onPress={addDashboardEntity} />
-              </View>
-              <View style={styles.buttonRow}>
-                <Button title="Suggested cards" onPress={resetDashboard} />
-                <View style={styles.buttonSpacer} />
-                <Button
-                  title="Clear"
-                  onPress={async () => {
-                    await DashboardSettings.setSelected([]);
-                    setDashboardEntities([]);
-                  }}
-                />
-              </View>
-              {dashboardMessage ? (
-                <Text style={styles.status}>{dashboardMessage}</Text>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.status}>
-              Connect to Home Assistant above to see dashboard cards.
-            </Text>
-          )}
-        </View>
-
-        <Separator />
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Local web management</Text>
-          <Text style={styles.status}>
-            View status and change settings from another device on the same
-            Wi-Fi. Runs only on this tablet.
-          </Text>
-          <View style={styles.row}>
-            <Text style={styles.label}>Enable web management:</Text>
-            <Switch
-              onValueChange={toggleManagement}
-              value={managementEnabled}
-            />
-          </View>
-          <TextInput
-            style={styles.input}
-            value={managementPin}
-            onChangeText={setManagementPin}
-            placeholder={
-              hasManagementPin
-                ? "New PIN / password (4+ characters)"
-                : "Choose a PIN / password (4+ characters)"
-            }
-            placeholderTextColor="#888888"
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <View style={styles.buttonRow}>
-            <Button
-              title={hasManagementPin ? "Change PIN" : "Set PIN"}
-              onPress={saveManagementPin}
-            />
-          </View>
-          {managementEnabled ? (
-            <Text style={styles.status}>Management URL: {managementUrl}</Text>
-          ) : null}
-          {managementMessage ? (
-            <Text style={styles.message}>{managementMessage}</Text>
-          ) : null}
-        </View>
-
-        <Separator />
-
-        <View style={styles.row}>
-          <Text style={styles.label}>Enable running in background:</Text>
-          <Switch
-            onValueChange={BackgroundTaskManager.setEnabled}
-            value={isBackgroundTaskEnabled}
-            disabled={!hasAudioPermission}
-          />
-        </View>
-        <Text>
-          Background Task: {isBackgroundTaskEnabled ? "enabled" : "disabled"} and{" "}
-          {backgroundTaskState == TaskState.RUNNING
-            ? "running"
-            : "not running"}
-        </Text>
-        <Text>Local IP: {localIP}</Text>
-        <Text>Device Unique ID: {uuid}</Text>
-        <Text>Wyoming Connected: {isWyomingConnected ? "yes" : "no"}</Text>
-        <Text>
-          Legacy HassMic Integration Connected: {isCheyenneConnected ? "yes" : "no"}
-        </Text>
-        <Text>
-          Permission to record audio: {hasAudioPermission ? "yes" : "no"}
-        </Text>
-        <Text>
-          Permission to show notification:{" "}
-          {hasNotificationPermission === null
-            ? "not required"
-            : hasNotificationPermission
-            ? "yes"
-            : "no"}
-        </Text>
-        <Text>Version {APP_VERSION}</Text>
-        <Separator />
-        <Text>Microphone Gain: {micGain}</Text>
-      </ScrollView>
+      <QuickMenu
+        visible={quickMenuOpen}
+        onClose={() => setQuickMenuOpen(false)}
+        onOpenSettings={openSettings}
+        haState={haState}
+        backgroundEnabled={isBackgroundTaskEnabled}
+        backgroundState={backgroundTaskState}
+        managementEnabled={managementEnabled}
+        managementUrl={managementUrl}
+        hasManagementPin={hasManagementPin}
+        wyomingConnected={isWyomingConnected}
+        cheyenneConnected={isCheyenneConnected}
+        onToggleBackground={quickToggleBackground}
+        onReconnectHa={quickReconnectHa}
+        onToggleManagement={quickToggleManagement}
+        onRefreshDashboard={quickRefreshDashboard}
+      />
     </SafeAreaView>
   );
 }
@@ -600,105 +466,28 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  content: {
-    padding: 16,
-  },
-  section: {
-    marginVertical: 8,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: 16,
-  },
-  status: {
-    marginBottom: 8,
-  },
-  message: {
-    marginVertical: 8,
-    color: "#b00020",
-  },
-  input: {
-    borderColor: "#737373",
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginBottom: 8,
-    color: "#000000",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginVertical: 8,
-  },
-  buttonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 8,
-  },
-  buttonSpacer: {
-    width: 12,
-  },
-  separator: {
-    marginVertical: 8,
-    borderBottomColor: "#737373",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  tabRow: {
-    flexDirection: "row",
-    marginBottom: 8,
-  },
-  tabButton: {
-    marginRight: 8,
-  },
-  cardGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  card: {
-    width: "48%",
-    marginRight: "2%",
-    marginBottom: 8,
-    padding: 10,
-    borderRadius: 8,
-    borderColor: "#b0b0b0",
-    borderWidth: 1,
-  },
-  cardName: {
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  cardState: {
-    fontSize: 20,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  cardId: {
-    fontSize: 11,
-    color: "#666666",
-    marginBottom: 6,
-  },
-  cardActions: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  cardHint: {
-    fontSize: 12,
-    color: "#666666",
-  },
-  entityInput: {
+  root: {
     flex: 1,
-    borderColor: "#737373",
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
+  },
+  edgeHandle: {
+    position: "absolute",
+    bottom: 8,
+    alignSelf: "center",
+    alignItems: "center",
+    paddingHorizontal: 16,
     paddingVertical: 6,
-    color: "#000000",
+    borderRadius: 16,
+    backgroundColor: "#e8eef5cc",
+  },
+  edgeBar: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#8899aa",
+    marginBottom: 2,
+  },
+  edgeText: {
+    fontSize: 10,
+    color: "#445566",
   },
 });

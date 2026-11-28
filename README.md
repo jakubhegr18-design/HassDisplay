@@ -19,6 +19,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Legacy HassMic/Cheyenne protocol** on port `11700` is still present for compatibility.
 - **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
 - **Live dashboard views** with entity cards, category tabs (All/Lights/Sensors/Climate/Media/Covers), suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
+- **Two-finger swipe up from the bottom** opens a quick menu with actions, status, and a dedicated **Settings** page.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
@@ -48,11 +49,28 @@ The selected cards are stored on the device, so you can configure the dashboard 
 
 ---
 
+## Quick menu and settings
+
+The app opens on the **Dashboard** by default. Swipe up with **two fingers from the bottom edge** to open the quick menu; a small handle at the bottom center also opens it with a tap, in case the gesture needs tuning on your tablet.
+
+The quick menu has:
+
+- **Background service** On/Off
+- **Reconnect Home Assistant**
+- **Web management** On/Off (if no PIN is set, it takes you to Settings)
+- **Refresh dashboard names** (reload the HA entity registry)
+- A compact status line (HA, service, Wyoming, legacy)
+- **Settings** — opens the dedicated settings page
+
+The **Settings** page holds the HA connection (URL + long-lived token), web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
+
+---
+
 ## Local web management
 
 Web management runs **on the tablet**, not in the cloud, and is off by default.
 
-1. Open the HassDisplay app on the tablet.
+1. Open the HassDisplay app on the tablet, swipe up with two fingers, and tap **Settings**.
 2. Under **Local web management**, enter a PIN/password (at least 4 characters) and tap **Set PIN**, or choose one directly when enabling the switch.
 3. Turn on **Enable web management**. The app shows the URL to open, for example `http://192.168.1.23:8088/`.
 4. Open that URL from another device on the same Wi-Fi and sign in with the PIN/password.
