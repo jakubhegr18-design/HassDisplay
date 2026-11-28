@@ -11,6 +11,7 @@ import {
 import type {ReactNode} from 'react';
 import {TaskState} from './backgroundtask';
 import {APP_VERSION} from './constants';
+import type {DeviceInfo} from './deviceCompat';
 import type {HAConnectionState} from './haClient';
 
 interface SettingsViewProps {
@@ -32,6 +33,9 @@ interface SettingsViewProps {
   managementPin: string;
   managementUrl: string;
   managementMessage: string;
+  deviceInfo: DeviceInfo;
+  ignoringBattery: boolean;
+  deviceMessage: string;
   onBack: () => void;
   onRequestPermissions: () => void;
   onHaUrlChange: (value: string) => void;
@@ -42,6 +46,9 @@ interface SettingsViewProps {
   onSavePin: () => void;
   onToggleManagement: (enabled: boolean) => void;
   onToggleBackground: (enabled: boolean) => void;
+  onOpenBatterySettings: () => void;
+  onOpenVendorAutostart: () => void;
+  onOpenAppDetails: () => void;
 }
 
 export default function SettingsView({
@@ -63,6 +70,9 @@ export default function SettingsView({
   managementPin,
   managementUrl,
   managementMessage,
+  deviceInfo,
+  ignoringBattery,
+  deviceMessage,
   onBack,
   onRequestPermissions,
   onHaUrlChange,
@@ -73,7 +83,15 @@ export default function SettingsView({
   onSavePin,
   onToggleManagement,
   onToggleBackground,
+  onOpenBatterySettings,
+  onOpenVendorAutostart,
+  onOpenAppDetails,
 }: SettingsViewProps) {
+  const autostartLabel = deviceInfo.isXiaomi
+    ? 'MIUI autostart'
+    : deviceInfo.isHuawei
+    ? 'Protected apps'
+    : 'Autostart settings';
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -162,6 +180,42 @@ export default function SettingsView({
         {managementMessage ? (
           <Text style={styles.message}>{managementMessage}</Text>
         ) : null}
+      </View>
+
+      <Separator />
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Device &amp; battery</Text>
+        <StatusLine label="Device">
+          {deviceInfo.brand} {deviceInfo.model} (Android {deviceInfo.release})
+        </StatusLine>
+        <StatusLine label="Battery optimization">
+          {ignoringBattery ? 'ignored (good)' : 'active — may stop the app'}
+        </StatusLine>
+        <Text style={styles.status}>
+          {deviceInfo.isXiaomi
+            ? 'On MIUI, also enable Autostart and lock HassDisplay in Recents.'
+            : deviceInfo.isHuawei
+            ? 'On EMUI, also allow HassDisplay to run in the background.'
+            : 'Allow background activity so the satellite keeps running.'}
+        </Text>
+        <View style={styles.buttonRow}>
+          <Button
+            title={
+              ignoringBattery
+                ? 'Battery: unrestricted'
+                : 'Ignore battery optimizations'
+            }
+            onPress={onOpenBatterySettings}
+            disabled={ignoringBattery}
+          />
+        </View>
+        <View style={styles.buttonRow}>
+          <Button title={autostartLabel} onPress={onOpenVendorAutostart} />
+          <View style={styles.buttonSpacer} />
+          <Button title="App details" onPress={onOpenAppDetails} />
+        </View>
+        {deviceMessage ? <Text style={styles.message}>{deviceMessage}</Text> : null}
       </View>
 
       <Separator />

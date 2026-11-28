@@ -32,12 +32,16 @@ export function useTwoFingerSwipe({
   minDistance = 100,
 }: Options) {
   const {height} = useWindowDimensions();
+  // Scale the edge zone and travel distance with the screen so short devices
+  // (e.g. 5.5" phones) do not need a huge two-finger swipe.
+  const edge = Math.min(edgeHeight, Math.max(72, height * 0.14));
+  const distance = Math.min(minDistance, Math.max(56, height * 0.12));
   const fired = useRef(false);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 
   const fromBottomEdge = (evt: GestureResponderEvent): boolean =>
-    touchCount(evt) >= 2 && averageY(evt) >= height - edgeHeight;
+    touchCount(evt) >= 2 && averageY(evt) >= height - edge;
 
   const panResponder = useMemo(
     () =>
@@ -61,7 +65,7 @@ export function useTwoFingerSwipe({
           const dx = gestureState.dx ?? 0;
           if (
             !fired.current &&
-            dy <= -minDistance &&
+            dy <= -distance &&
             Math.abs(dy) > Math.abs(dx) * 1.5
           ) {
             fired.current = true;
@@ -76,7 +80,7 @@ export function useTwoFingerSwipe({
         },
         onShouldBlockNativeResponder: () => false,
       }),
-    [height, edgeHeight, minDistance],
+    [edge, distance],
   );
 
   return {panHandlers: panResponder.panHandlers};

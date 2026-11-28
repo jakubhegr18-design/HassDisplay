@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -52,6 +53,8 @@ export default function DashboardView({
   onOpenSettings,
 }: DashboardViewProps) {
   const visible = entitiesForView(selected, entities, view);
+  const {width} = useWindowDimensions();
+  const compact = width < 400;
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -94,7 +97,7 @@ export default function DashboardView({
                 const name =
                   registryNames[id] ?? entity.attributes?.friendly_name ?? id;
                 return (
-                  <View key={id} style={styles.card}>
+                  <View key={id} style={[styles.card, compact && styles.cardCompact]}>
                     <Text style={styles.cardName} numberOfLines={1}>
                       {name}
                     </Text>
@@ -148,6 +151,7 @@ export default function DashboardView({
 const styles = StyleSheet.create({
   content: {
     padding: 16,
+    paddingBottom: 56,
   },
   title: {
     fontSize: 22,
@@ -188,6 +192,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderColor: '#b0b0b0',
     borderWidth: 1,
+  },
+  cardCompact: {
+    width: '100%',
+    marginRight: 0,
   },
   cardName: {
     fontWeight: '600',

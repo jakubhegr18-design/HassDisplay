@@ -22,6 +22,7 @@ import {
   toggleService,
 } from "./dashboard";
 import DashboardView from "./DashboardView";
+import { DeviceCompat, type DeviceInfo } from "./deviceCompat";
 import QuickMenu from "./QuickMenu";
 import SettingsView from "./SettingsView";
 import { ManagementServer } from "./managementServer";
@@ -67,6 +68,19 @@ export default function Index() {
   const [dashboardMessage, setDashboardMessage] = useState("");
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [deviceInfo, setDeviceInfo] = useState<DeviceInfo>({
+    brand: "",
+    manufacturer: "",
+    model: "",
+    sdkInt: 0,
+    release: "",
+    isXiaomi: false,
+    isHuawei: false,
+    isMotorola: false,
+    packageName: "",
+  });
+  const [ignoringBattery, setIgnoringBattery] = useState(true);
+  const [deviceMessage, setDeviceMessage] = useState("");
   const didSeedDashboard = useRef(false);
   const {panHandlers} = useTwoFingerSwipe({
     onOpen: () => setQuickMenuOpen(true),
@@ -285,12 +299,34 @@ export default function Index() {
     setQuickMenuOpen(false);
   };
 
+  const refreshBattery = async () => {
+    setIgnoringBattery(await DeviceCompat.isIgnoringBatteryOptimizations());
+  };
+
+  const openBatterySettings = async () => {
+    await DeviceCompat.openBatteryOptimizationSettings();
+    await refreshBattery();
+  };
+
+  const openVendorAutostart = async () => {
+    const opened = await DeviceCompat.openVendorAutostart();
+    setDeviceMessage(
+      opened ? "" : "Vendor screen not found; opened app details instead."
+    );
+  };
+
+  const openAppDetails = async () => {
+    await DeviceCompat.openAppDetails();
+  };
+
   // useEffect(..., []) means this code will be called once on component mount.
   useEffect(() => {
     CheyenneSocket.setConnectionStateCallback(setIsCheyenneConnected);
     WyomingServer.setConnectionStateCallback(setIsWyomingConnected);
     NetworkInfo.getIPV4Address().then(setLocalIP);
     Settings.registerSettingsChangedCallback(settingsUpdated);
+    DeviceCompat.getInfo().then(setDeviceInfo);
+    refreshBattery();
 
     const unsubscribeHaState = HAClient.onStateChanged(setHaState);
 
@@ -419,6 +455,9 @@ export default function Index() {
             managementPin={managementPin}
             managementUrl={managementUrl}
             managementMessage={managementMessage}
+            deviceInfo={deviceInfo}
+            ignoringBattery={ignoringBattery}
+            deviceMessage={deviceMessage}
             onBack={() => setActiveView("dashboard")}
             onRequestPermissions={requestPermissions}
             onHaUrlChange={setHaUrl}
@@ -429,6 +468,9 @@ export default function Index() {
             onSavePin={saveManagementPin}
             onToggleManagement={toggleManagement}
             onToggleBackground={toggleBackground}
+            onOpenBatterySettings={openBatterySettings}
+            onOpenVendorAutostart={openVendorAutostart}
+            onOpenAppDetails={openAppDetails}
           />
         )}
 

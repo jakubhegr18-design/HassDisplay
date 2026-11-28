@@ -68,12 +68,12 @@ export default function QuickMenu({
   onToggleManagement,
   onRefreshDashboard,
 }: QuickMenuProps) {
-  const stateLine = [
-    `HA: ${haState}`,
-    `Service: ${TaskState[backgroundState] ?? 'unknown'}`,
-    `Wyoming: ${wyomingConnected ? 'yes' : 'no'}`,
-    `Legacy: ${cheyenneConnected ? 'yes' : 'no'}`,
-  ].join('  ·  ');
+  const connectionLine = `HA: ${haState}   Service: ${
+    TaskState[backgroundState] ?? 'unknown'
+  }`;
+  const satelliteLine = `Wyoming: ${wyomingConnected ? 'yes' : 'no'}   Legacy: ${
+    cheyenneConnected ? 'yes' : 'no'
+  }`;
 
   return (
     <Modal
@@ -89,12 +89,15 @@ export default function QuickMenu({
           accessibilityLabel="Close quick menu"
         />
         <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>Quick menu</Text>
-          <Text style={styles.status}>{stateLine}</Text>
-          {managementEnabled && managementUrl ? (
-            <Text style={styles.status}>{managementUrl}</Text>
-          ) : null}
+          <View style={styles.header}>
+            <View style={styles.handle} />
+            <Text style={styles.title}>Quick menu</Text>
+            <Text style={styles.status}>{connectionLine}</Text>
+            <Text style={styles.status}>{satelliteLine}</Text>
+            {managementEnabled && managementUrl ? (
+              <Text style={styles.status}>{managementUrl}</Text>
+            ) : null}
+          </View>
 
           <ScrollView style={styles.actions}>
             <ActionButton
@@ -116,12 +119,14 @@ export default function QuickMenu({
             />
           </ScrollView>
 
-          <TouchableOpacity style={styles.settings} onPress={onOpenSettings}>
-            <Text style={styles.settingsText}>Settings</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.close} onPress={onClose}>
-            <Text style={styles.closeText}>Close</Text>
-          </TouchableOpacity>
+          <View style={styles.footer}>
+            <TouchableOpacity style={styles.settings} onPress={onOpenSettings}>
+              <Text style={styles.settingsText}>Settings</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.close} onPress={onClose}>
+              <Text style={styles.closeText}>Close</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>
@@ -146,7 +151,13 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 16,
-    maxHeight: '70%',
+    maxHeight: '85%',
+  },
+  header: {
+    flexShrink: 0,
+  },
+  footer: {
+    flexShrink: 0,
   },
   handle: {
     alignSelf: 'center',
@@ -167,6 +178,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   actions: {
+    flexShrink: 1,
     marginTop: 8,
   },
   action: {

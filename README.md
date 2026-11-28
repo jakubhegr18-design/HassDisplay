@@ -66,6 +66,36 @@ The **Settings** page holds the HA connection (URL + long-lived token), web mana
 
 ---
 
+## Device compatibility
+
+HassDisplay is tested with several Android phones/tablets. The app is a standalone APK and does **not** require Google Play Services, so it also works on Huawei devices.
+
+| Device | Android | Skin |
+|---|---|---|
+| Redmi 6 | 9 | MIUI 11 |
+| Redmi 9C | 10 | MIUI |
+| Redmi 10 2022 | 11–13 | MIUI |
+| Moto e22 | 12 | Near-stock |
+| Huawei Y5 | 9–10 | EMUI |
+
+On MIUI (**Settings → Apps → Manage apps → HassDisplay**):
+
+- Turn **Autostart** on.
+- Set battery saver to **No restrictions**.
+- Lock HassDisplay in the recent-apps list.
+
+The **Device & battery** section in the app's Settings page has shortcuts to these screens, with a fallback to Android's app-details page if a vendor screen is absent.
+
+On Huawei/EMUI, allow **Run in background**, **Ignore battery optimization**, and add the app to **Protected apps**. On near-stock Android, just disable battery optimization for HassDisplay.
+
+Notes:
+
+- On Android 12+, the background service starts after boot but the microphone stays unavailable until you open the app once.
+- Native charge-limit settings are only available on Pixel/AOSP 15+ devices. On the devices above, battery care is monitor-only plus these vendor settings; there is no guaranteed hardware charge cap.
+- On MIUI, `adb install` may fail with `INSTALL_FAILED_USER_RESTRICTED`. Enable **Developer options → Install via USB**, or install the APK from the file manager.
+
+---
+
 ## Local web management
 
 Web management runs **on the tablet**, not in the cloud, and is off by default.
