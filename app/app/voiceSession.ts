@@ -1,0 +1,149 @@
+// Bridges HA's Wyoming wake-word events to an audible chime, a visible
+// listening indicator, and hass_display sensor state.
+//
+// The wake word itself is detected by Home Assistant's micro_wake_word
+// pipeline (wake: [] is advertised by the satellite, so HA runs detection
+// server-side). This module reacts to the `detection` and `voice-stopped`
+// events that HA sends back over Wyoming.
+import {DeviceEventEmitter, EmitterSubscription} from 'react-native';
+import {
+  EVENT_VOICE_STOPPED,
+  EVENT_WAKE_DETECTION,
+} from './constants';
+import {HAClient} from './haClient';
+import {HMLogger} from './logger';
+import {PCMPlayer} from './pcm';
+import {VoiceSettings} from './voiceSettings';
+
+const Logger = new HMLogger('voiceSession.ts');
+
+export interface VoiceState {
+  listening: boolean;
+  wakeWord: string;
+}
+
+type VoiceListener = (state: VoiceState) => void;
+
+/** Build a short two-tone chime as 16-bit little-endian PCM. */
+function makeChime(): Uint8Array {
+  const rate = 16000;
+  const duration = 0.18;
+  const count = Math.floor(rate * duration);
+  const data = new Uint8Array(count * 2);
+  const tones = [880, 1320];
+  for (let i = 0; i < count; i++) {
+    const t = i / rate;
+    const tone = tones[t < duration / 2 ? 0 : 1];
+    const localTime = t < duration / 2 ? t : t - duration / 2;
+    // Fade in/out to avoid clicks at the tone boundaries.
+    const envelope = Math.min(1, localTime / 0.01, (0.09 - localTime) / 0.01);
+    const sample = Math.round(
+      Math.sin(2 * Math.PI * tone * t) * 9000 * Math.max(0, envelope),
+    );
+    const view = new DataView(data.buffer);
+    view.setInt16(i * 2, sample, true);
+  }
+  return data;
+}
+
+const CHIME_PCM = makeChime();
+
+class VoiceSession_ {
+  private state: VoiceState = {listening: false, wakeWord: 'none'};
+  private listeners = new Set<VoiceListener>();
+  private subscriptions: EmitterSubscription[] = [];
+  private chimeStream: number | null = null;
+  private started = false;
+
+  start = (): void => {
+    if (this.started) {
+      return;
+    }
+    this.started = true;
+    this.subscriptions.push(
+      DeviceEventEmitter.addListener(EVENT_WAKE_DETECTION, this.onDetection),
+      DeviceEventEmitter.addListener(EVENT_VOICE_STOPPED, this.onVoiceStopped),
+    );
+    Logger.info('Listening for micro_wake_word detection events');
+  };
+
+  stop = (): void => {
+    this.subscriptions.forEach(subscription => subscription.remove());
+    this.subscriptions = [];
+    this.started = false;
+  };
+
+  subscribe = (listener: VoiceListener): (() => void) => {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  };
+
+  getState = (): VoiceState => this.state;
+
+  /** Manually clear the indicator (HA did not send voice-stopped). */
+  dismiss = (): void => {
+    if (!this.state.listening) {
+      return;
+    }
+    this.state = {...this.state, listening: false};
+    this.notify();
+    this.pushState();
+  };
+
+  private notify = (): void => {
+    this.listeners.forEach(listener => listener(this.state));
+  };
+
+  private pushState = (): void => {
+    HAClient.updateHassDisplayState('listening', this.state.listening).catch(
+      () => {},
+    );
+    HAClient.updateHassDisplayState('wake_word', this.state.wakeWord).catch(
+      () => {},
+    );
+  };
+
+  private onDetection = async (data: any): Promise<void> => {
+    const name = typeof data?.name === 'string' ? data.name : 'micro_wake_word';
+    this.state = {listening: true, wakeWord: name};
+    this.notify();
+    this.pushState();
+    Logger.info(`Wake word detected: ${name}`);
+
+    if (!(await VoiceSettings.getChime())) {
+      return;
+    }
+    try {
+      if (this.chimeStream != null) {
+        await PCMPlayer.stopAudioStream(this.chimeStream);
+      }
+      const id = await PCMPlayer.startAudioStream({
+        encoding: '16bit',
+        usage: 'announce',
+        sampleRate: 16000,
+        channels: 1,
+        mode: 'streaming',
+        gain: 0.6,
+      });
+      this.chimeStream = id;
+      await PCMPlayer.writeAudioStream(id, CHIME_PCM);
+      setTimeout(() => {
+        PCMPlayer.stopAudioStream(id).catch(() => {});
+        if (this.chimeStream === id) {
+          this.chimeStream = null;
+        }
+      }, 400);
+    } catch (e) {
+      Logger.error(`Unable to play wake chime: ${e}`);
+    }
+  };
+
+  private onVoiceStopped = (): void => {
+    this.state = {...this.state, listening: false};
+    this.notify();
+    this.pushState();
+  };
+}
+
+export const VoiceSession = new VoiceSession_();

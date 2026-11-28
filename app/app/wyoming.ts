@@ -4,6 +4,8 @@ import {HMLogger} from './logger';
 import {
   APP_VERSION,
   AUDIO_INFO,
+  EVENT_VOICE_STOPPED,
+  EVENT_WAKE_DETECTION,
   WYOMING_PORT,
 } from './constants';
 import {Settings} from './settings';
@@ -556,9 +558,16 @@ class ClientHandler {
         case 'error':
           Logger.debug(`Error from server: ${p.getProp('text')}`);
           this.setMicAudioStreaming(false);
+          DeviceEventEmitter.emit(EVENT_VOICE_STOPPED, {});
           break;
 
         case 'detection':
+          // HA's micro_wake_word engine recognised the phrase. Tell the UI so
+          // it can play the chime and show the listening indicator.
+          Logger.info(`Wake word detected: ${p.getProp('name')}`);
+          DeviceEventEmitter.emit(EVENT_WAKE_DETECTION, {
+            name: p.getProp('name'),
+          });
           break;
 
         case 'transcribe':
@@ -570,8 +579,9 @@ class ClientHandler {
           break;
 
         case 'voice-stopped':
-          // Voice detection stopped, stop stremaing audio
+          // Voice detection stopped, stop streaming audio
           this.setMicAudioStreaming(false);
+          DeviceEventEmitter.emit(EVENT_VOICE_STOPPED, {});
           break;
 
         case 'audio-start':

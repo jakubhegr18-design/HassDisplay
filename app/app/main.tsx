@@ -24,6 +24,11 @@ import {
 } from "./dashboard";
 import DashboardView from "./DashboardView";
 import HaWebView from "./HaWebView";
+import ListeningOverlay from "./ListeningOverlay";
+import ScreensaverView from "./ScreensaverView";
+import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
+import {VoiceSession, type VoiceState} from "./voiceSession";
+import {VoiceSettings} from "./voiceSettings";
 import { DeviceCompat, type DeviceInfo } from "./deviceCompat";
 import QuickMenu from "./QuickMenu";
 import SettingsView from "./SettingsView";
@@ -71,6 +76,23 @@ export default function Index() {
   const [dashboardMessage, setDashboardMessage] = useState("");
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>({
+    listening: false,
+    wakeWord: "none",
+  });
+  const [chimeEnabled, setChimeEnabled] = useState(true);
+  const [indicatorEnabled, setIndicatorEnabled] = useState(true);
+  const [screensaverSettings, setScreensaverSettings] = useState<
+    ScreensaverSettingsType
+  >({
+    enabled: false,
+    idleMinutes: 5,
+    source: "gallery",
+    folder: "",
+    slideSeconds: 12,
+  });
+  const [screensaverActive, setScreensaverActive] = useState(false);
+  const [screensaverPhotos, setScreensaverPhotos] = useState<string[]>([]);
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo>({
     brand: "",
     manufacturer: "",
@@ -86,6 +108,8 @@ export default function Index() {
   const [deviceMessage, setDeviceMessage] = useState("");
   const didSeedDashboard = useRef(false);
   const batteryPrompted = useRef(false);
+  const lastInteraction = useRef(Date.now());
+  const haCommandSub = useRef<number | null>(null);
   const {panHandlers} = useTwoFingerSwipe({
     onOpen: () => setQuickMenuOpen(true),
   });
@@ -130,6 +154,12 @@ export default function Index() {
         ? null
         : notif_ok == PermissionsAndroid.RESULTS.GRANTED
     );
+
+    if (ANDROID_VERSION >= 33) {
+      await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES
+      );
+    }
   };
 
   const settingsUpdated = async (newSettings: SavedSettings) => {
@@ -277,6 +307,39 @@ export default function Index() {
     setDashboardMode(mode);
   };
 
+  const noteInteraction = () => {
+    lastInteraction.current = Date.now();
+  };
+
+  const startScreensaver = async () => {
+    noteInteraction();
+    setQuickMenuOpen(false);
+    setScreensaverPhotos(await ScreensaverSettings.getPhotos());
+    setScreensaverActive(true);
+  };
+
+  const exitScreensaver = () => {
+    setScreensaverActive(false);
+    noteInteraction();
+  };
+
+  const changeChime = async (enabled: boolean) => {
+    await VoiceSettings.setChime(enabled);
+    setChimeEnabled(enabled);
+  };
+
+  const changeIndicator = async (enabled: boolean) => {
+    await VoiceSettings.setIndicator(enabled);
+    setIndicatorEnabled(enabled);
+  };
+
+  const changeScreensaverSettings = async (
+    changes: Partial<ScreensaverSettingsType>
+  ) => {
+    await ScreensaverSettings.update(changes);
+    setScreensaverSettings(await ScreensaverSettings.get());
+  };
+
   const toggleEntity = async (entity: HAEntity) => {
     const {domain, service} = toggleService(entity.entity_id);
     try {
@@ -319,6 +382,10 @@ export default function Index() {
   const quickRefreshDashboard = async () => {
     await refreshRegistry();
     setQuickMenuOpen(false);
+  };
+
+  const quickStartScreensaver = async () => {
+    await startScreensaver();
   };
 
   const refreshBattery = async () => {
@@ -370,6 +437,20 @@ export default function Index() {
     };
     const unsubscribeEntities = HAClient.onEntitiesChanged(handleEntities);
 
+    VoiceSession.start();
+    const unsubscribeVoice = VoiceSession.subscribe(setVoiceState);
+    Promise.all([
+      VoiceSettings.getChime(),
+      VoiceSettings.getIndicator(),
+      ScreensaverSettings.get(),
+    ])
+      .then(([chime, indicator, screensaver]) => {
+        setChimeEnabled(chime);
+        setIndicatorEnabled(indicator);
+        setScreensaverSettings(screensaver);
+      })
+      .catch(() => {});
+
     DashboardSettings.waitForReady().then(async () => {
       const [selected, mode] = await Promise.all([
         DashboardSettings.getSelected(),
@@ -418,6 +499,12 @@ export default function Index() {
     return () => {
       unsubscribeHaState();
       unsubscribeEntities();
+      unsubscribeVoice();
+      VoiceSession.stop();
+      if (haCommandSub.current != null) {
+        HAClient.unsubscribe(haCommandSub.current).catch(() => {});
+        haCommandSub.current = null;
+      }
       HAClient.disconnect();
     };
   }, []);
@@ -425,8 +512,48 @@ export default function Index() {
   useEffect(() => {
     if (haState === "connected") {
       refreshRegistry();
+      HAClient.subscribeHassDisplay((event: any) => {
+        const command = event?.event?.command ?? event?.command;
+        if (command === "start_screensaver") {
+          startScreensaver();
+        } else if (command === "stop_screensaver") {
+          exitScreensaver();
+        } else if (command === "open_dashboard") {
+          setScreensaverActive(false);
+          setActiveView("dashboard");
+        }
+      })
+        .then(id => {
+          haCommandSub.current = id;
+        })
+        .catch(() => {});
+    } else if (haCommandSub.current != null) {
+      HAClient.unsubscribe(haCommandSub.current).catch(() => {});
+      haCommandSub.current = null;
     }
   }, [haState]);
+
+  // Start the screensaver after a period of inactivity.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (
+        !screensaverSettings.enabled ||
+        screensaverActive ||
+        quickMenuOpen ||
+        activeView !== "dashboard"
+      ) {
+        return;
+      }
+      const idleMs = screensaverSettings.idleMinutes * 60 * 1000;
+      if (Date.now() - lastInteraction.current >= idleMs) {
+        ScreensaverSettings.getPhotos().then(photos => {
+          setScreensaverPhotos(photos);
+          setScreensaverActive(true);
+        });
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [screensaverSettings, screensaverActive, quickMenuOpen, activeView]);
 
   useEffect(() => {
     if (isBackgroundTaskEnabled) {
@@ -443,7 +570,7 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#000000" />
-      <View style={styles.root} {...panHandlers}>
+      <View style={styles.root} {...panHandlers} onTouchStart={noteInteraction}>
         {activeView === "dashboard" ? (
           dashboardMode === "ha" ? (
             <HaWebView haUrl={haUrl} onOpenSettings={openSettings} />
@@ -483,6 +610,12 @@ export default function Index() {
             haMessage={haMessage}
             dashboardMode={dashboardMode}
             onDashboardModeChange={changeDashboardMode}
+            chimeEnabled={chimeEnabled}
+            onChimeChange={changeChime}
+            indicatorEnabled={indicatorEnabled}
+            onIndicatorChange={changeIndicator}
+            screensaverSettings={screensaverSettings}
+            onScreensaverChange={changeScreensaverSettings}
             managementEnabled={managementEnabled}
             hasManagementPin={hasManagementPin}
             managementPin={managementPin}
@@ -506,6 +639,12 @@ export default function Index() {
             onOpenAppDetails={openAppDetails}
           />
         )}
+
+        <ListeningOverlay
+          visible={indicatorEnabled && voiceState.listening && !screensaverActive}
+          wakeWord={voiceState.wakeWord}
+          onDismiss={() => VoiceSession.dismiss()}
+        />
 
         <TouchableOpacity
           style={styles.edgeHandle}
@@ -532,7 +671,16 @@ export default function Index() {
         onReconnectHa={quickReconnectHa}
         onToggleManagement={quickToggleManagement}
         onRefreshDashboard={quickRefreshDashboard}
+        onStartScreensaver={quickStartScreensaver}
       />
+
+      {screensaverActive ? (
+        <ScreensaverView
+          photos={screensaverPhotos}
+          slideSeconds={screensaverSettings.slideSeconds}
+          onExit={exitScreensaver}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

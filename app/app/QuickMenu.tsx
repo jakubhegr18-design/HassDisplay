@@ -26,6 +26,7 @@ interface QuickMenuProps {
   onReconnectHa: () => void;
   onToggleManagement: () => void;
   onRefreshDashboard: () => void;
+  onStartScreensaver: () => void;
 }
 
 function ActionButton({
@@ -67,6 +68,7 @@ export default function QuickMenu({
   onReconnectHa,
   onToggleManagement,
   onRefreshDashboard,
+  onStartScreensaver,
 }: QuickMenuProps) {
   const connectionLine = `HA: ${haState}   Service: ${
     TaskState[backgroundState] ?? 'unknown'
@@ -116,6 +118,11 @@ export default function QuickMenu({
             <ActionButton
               title="Refresh dashboard names"
               onPress={onRefreshDashboard}
+            />
+            <ActionButton
+              title="Start screensaver"
+              subtitle="Clock and gallery photos"
+              onPress={onStartScreensaver}
             />
           </ScrollView>
 

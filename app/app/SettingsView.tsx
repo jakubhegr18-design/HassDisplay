@@ -13,6 +13,10 @@ import type {ReactNode} from 'react';
 import {TaskState} from './backgroundtask';
 import {APP_VERSION} from './constants';
 import type {DashboardMode} from './dashboard';
+import type {
+  ScreensaverSettings as ScreensaverSettingsType,
+  PhotoSource,
+} from './screensaver';
 import type {DeviceInfo} from './deviceCompat';
 import type {HAConnectionState} from './haClient';
 
@@ -32,6 +36,12 @@ interface SettingsViewProps {
   haMessage: string;
   dashboardMode: DashboardMode;
   onDashboardModeChange: (mode: DashboardMode) => void;
+  chimeEnabled: boolean;
+  onChimeChange: (enabled: boolean) => void;
+  indicatorEnabled: boolean;
+  onIndicatorChange: (enabled: boolean) => void;
+  screensaverSettings: ScreensaverSettingsType;
+  onScreensaverChange: (changes: Partial<ScreensaverSettingsType>) => void;
   managementEnabled: boolean;
   hasManagementPin: boolean;
   managementPin: string;
@@ -71,6 +81,12 @@ export default function SettingsView({
   haMessage,
   dashboardMode,
   onDashboardModeChange,
+  chimeEnabled,
+  onChimeChange,
+  indicatorEnabled,
+  onIndicatorChange,
+  screensaverSettings,
+  onScreensaverChange,
   managementEnabled,
   hasManagementPin,
   managementPin,
@@ -183,6 +199,104 @@ export default function SettingsView({
             </Text>
           </TouchableOpacity>
         </View>
+      </View>
+
+      <Separator />
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Wake word (micro_wake_word)</Text>
+        <Text style={styles.status}>
+          Home Assistant detects the wake word with micro_wake_word and sends a
+          detection event to the tablet. Choose whether the tablet plays a chime
+          and shows a listening indicator.
+        </Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>Play chime:</Text>
+          <Switch onValueChange={onChimeChange} value={chimeEnabled} />
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Show listening indicator:</Text>
+          <Switch onValueChange={onIndicatorChange} value={indicatorEnabled} />
+        </View>
+      </View>
+
+      <Separator />
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Clock &amp; screensaver</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>Enable screensaver:</Text>
+          <Switch
+            onValueChange={enabled => onScreensaverChange({enabled})}
+            value={screensaverSettings.enabled}
+          />
+        </View>
+        <Text style={styles.status}>Photos (tap to change):</Text>
+        <View style={styles.modeRow}>
+          {(['gallery', 'folder', 'none'] as PhotoSource[]).map(source => (
+            <TouchableOpacity
+              key={source}
+              style={[
+                styles.modeButton,
+                screensaverSettings.source === source &&
+                  styles.modeButtonActive,
+              ]}
+              onPress={() => onScreensaverChange({source})}>
+              <Text
+                style={[
+                  styles.modeButtonText,
+                  screensaverSettings.source === source &&
+                    styles.modeButtonTextActive,
+                ]}>
+                {source === 'gallery'
+                  ? 'Gallery'
+                  : source === 'folder'
+                  ? 'Folder'
+                  : 'Clock only'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        {screensaverSettings.source === 'folder' ? (
+          <TextInput
+            style={styles.input}
+            value={screensaverSettings.folder}
+            onChangeText={folder => onScreensaverChange({folder})}
+            placeholder="/storage/emulated/0/Pictures/Wall"
+            placeholderTextColor="#888888"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        ) : null}
+        <TextInput
+          style={styles.input}
+          value={String(screensaverSettings.idleMinutes)}
+          onChangeText={text => {
+            const value = Number(text);
+            if (Number.isFinite(value) && value > 0) {
+              onScreensaverChange({idleMinutes: value});
+            }
+          }}
+          keyboardType="numeric"
+          placeholder="Idle minutes"
+          placeholderTextColor="#888888"
+        />
+        <Text style={styles.status}>
+          Start after this many minutes of inactivity.
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={String(screensaverSettings.slideSeconds)}
+          onChangeText={text => {
+            const value = Number(text);
+            if (Number.isFinite(value) && value > 0) {
+              onScreensaverChange({slideSeconds: value});
+            }
+          }}
+          keyboardType="numeric"
+          placeholder="Seconds per photo"
+          placeholderTextColor="#888888"
+        />
       </View>
 
       <Separator />
