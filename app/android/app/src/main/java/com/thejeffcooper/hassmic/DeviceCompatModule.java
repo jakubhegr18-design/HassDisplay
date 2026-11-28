@@ -98,6 +98,19 @@ public class DeviceCompatModule extends ReactContextBaseJavaModule {
     return false;
   }
 
+  private boolean openAction(String action, String packageName) {
+    Intent intent = new Intent(action);
+    if (packageName != null && !packageName.isEmpty()) {
+      intent.setPackage(packageName);
+    }
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    if (intent.resolveActivity(context.getPackageManager()) != null) {
+      context.startActivity(intent);
+      return true;
+    }
+    return false;
+  }
+
   @ReactMethod
   public void openBatteryOptimizationSettings(Promise promise) {
     try {
@@ -135,8 +148,13 @@ public class DeviceCompatModule extends ReactContextBaseJavaModule {
     try {
       boolean opened = false;
       if (brandMatches("xiaomi", "redmi", "poco")) {
+        // MIUI 11+ exposes the autostart list through this action/component.
         opened =
             openComponent(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            || openAction("miui.intent.action.OP_AUTO_START", "com.miui.securitycenter")
+            || openComponent(
                 "com.miui.securitycenter",
                 "com.miui.securitycenter.appmanager.autostart.AutoStartActivity")
             || openComponent(
