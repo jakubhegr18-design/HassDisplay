@@ -42,6 +42,7 @@ import QuickMenu from "./QuickMenu";
 import SettingsView from "./SettingsView";
 import { ManagementServer } from "./managementServer";
 import { ManagementSettings, validatePin } from "./managementSettings";
+import { GroupActions } from "./groupActions";
 import { useState, useEffect, useRef } from "react";
 import { SavedSettings } from "./proto/hassmic";
 import { useTwoFingerSwipe } from "./useTwoFingerSwipe";
@@ -611,6 +612,65 @@ export default function Index() {
       setManagementMessage(`Unable to start management: ${e}`);
     });
 
+    // Remote setup-group actions are dispatched through the same handlers
+    // used by the local UI. The management server only calls these after the
+    // caller proves possession of the invite secret.
+    GroupActions.register({
+      start_screensaver: async () => {
+        noteInteraction();
+        setQuickMenuOpen(false);
+        setScreensaverPhotos(await ScreensaverSettings.getPhotos());
+        setScreensaverActive(true);
+      },
+      stop_screensaver: async () => {
+        noteInteraction();
+        setScreensaverActive(false);
+      },
+      open_dashboard: async () => {
+        noteInteraction();
+        setScreensaverActive(false);
+        setActiveView("dashboard");
+      },
+      set_volume: async params => {
+        noteInteraction();
+        const parsed = Number(params.volume);
+        if (!Number.isFinite(parsed)) {
+          return;
+        }
+        const volume = Math.max(0, Math.min(1, parsed));
+        await Settings.setAnnounceVolume(volume);
+        await Settings.setPlaybackVolume(volume);
+      },
+      set_wake_source: async params => {
+        noteInteraction();
+        if (params.source === "ha" || params.source === "device") {
+          await WakeWord.setSource(params.source);
+          setWakeWordSettings(await WakeWord.getSettings());
+        }
+      },
+      set_wake_word: async params => {
+        noteInteraction();
+        const model = String(params.model ?? "");
+        if (model) {
+          await WakeWord.setModel(model);
+          setWakeWordSettings(await WakeWord.getSettings());
+          HAClient.updateHassDisplayState("wake_word", model).catch(() => {});
+        }
+      },
+      reconnect_ha: async () => {
+        noteInteraction();
+        await connectHa();
+      },
+      toggle_background: async params => {
+        noteInteraction();
+        const enabled =
+          typeof params.enabled === "boolean"
+            ? params.enabled
+            : !(await BackgroundTaskManager.getIsEnabled());
+        await toggleBackground(enabled);
+      },
+    });
+
     // kill any existing instance of the background task
     BackgroundTaskManager.kill();
 
@@ -622,6 +682,7 @@ export default function Index() {
 
     return () => {
       clearInterval(displayStateTimer);
+      GroupActions.register({});
       unsubscribeHaState();
       unsubscribeEntities();
       unsubscribeVoice();

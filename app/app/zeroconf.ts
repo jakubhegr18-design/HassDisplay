@@ -1,6 +1,12 @@
 import Zeroconf from "react-native-zeroconf";
 
-import { HASSMIC_PORT, WYOMING_PORT } from "./constants";
+import {
+  APP_VERSION,
+  GROUP_SERVICE_TYPE,
+  HASSMIC_PORT,
+  MANAGEMENT_PORT,
+  WYOMING_PORT,
+} from "./constants";
 import { Settings } from "./settings";
 import { HMLogger } from "./logger";
 
@@ -29,6 +35,33 @@ class ZeroconfManager_ {
       "wy-" + zcuuid,
       WYOMING_PORT
     );
+  };
+
+  StartGroupZeroconf = async () => {
+    const zcuuid = await Settings.getHMUUID();
+    const name = await Settings.getDeviceName().catch(() => "");
+
+    Logger.debug(`Starting setup group Zeroconf using UUID ${zcuuid}`);
+    this.zeroconf.publishService(
+      GROUP_SERVICE_TYPE,
+      "tcp",
+      "local.",
+      "hd-" + zcuuid,
+      MANAGEMENT_PORT,
+      {
+        uuid: zcuuid,
+        name: name || "HassDisplay",
+        version: APP_VERSION,
+        port: String(MANAGEMENT_PORT),
+      },
+    );
+  };
+
+  StopGroupZeroconf = async () => {
+    const zcuuid = await Settings.getHMUUID();
+
+    Logger.debug(`Stopping setup group Zeroconf`);
+    this.zeroconf.unpublishService("hd-" + zcuuid);
   };
 
   StopZeroconf = async () => {

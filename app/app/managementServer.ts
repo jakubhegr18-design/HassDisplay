@@ -8,16 +8,21 @@ import uuid from 'react-native-uuid';
 import {BackgroundTaskManager, TaskState} from './backgroundtask';
 import {CheyenneSocket} from './cheyenne';
 import {APP_VERSION, MANAGEMENT_PORT} from './constants';
+import {DeviceCompat} from './deviceCompat';
 import {HAClient} from './haClient';
 import {HASettings} from './haSettings';
 import {HMLogger} from './logger';
+import {IntegrationState} from './integrationState';
 import {
   ManagementSettings,
   validatePin,
 } from './managementSettings';
+import {GroupActions} from './groupActions';
+import {GroupSettings, normalizeInvite} from './groupSettings';
 import {Settings} from './settings';
 import {WakeLock} from './wakeLock';
 import {WyomingServer} from './wyoming';
+import {ZeroconfManager} from './zeroconf';
 
 const Logger = new HMLogger('managementServer.ts');
 
@@ -30,6 +35,7 @@ const STATUS_TEXT: Record<number, string> = {
   204: 'No Content',
   400: 'Bad Request',
   401: 'Unauthorized',
+  403: 'Forbidden',
   404: 'Not Found',
   413: 'Payload Too Large',
   429: 'Too Many Requests',
@@ -248,6 +254,7 @@ function loadAll(){
       stat('Web management',st.managementEnabled?'enabled':'disabled',st.managementEnabled)+
       stat('PIN configured',st.pinConfigured?'yes':'no',st.pinConfigured)+
       stat('Device',esc(st.deviceName))+
+      stat('Battery',st.batteryLevel==null?'unknown':st.batteryLevel+'%'+(st.batteryCharging?' · charging':''),st.batteryCharging)+
       stat('IP address',esc(st.localIP||'unknown'))+
       stat('Version',esc(st.appVersion));
     document.getElementById('urlLine').innerHTML='Open this page at <code>'+esc(st.managementUrl||'unknown')+'</code>';
@@ -353,7 +360,12 @@ class ManagementServer_ {
       this.server.on('error', err => Logger.error(`Management server error: ${err}`));
       this.server.listen(
         {port: MANAGEMENT_PORT, host: '0.0.0.0'},
-        () => Logger.info(`Management server listening on ${MANAGEMENT_PORT}`),
+        () => {
+          Logger.info(`Management server listening on ${MANAGEMENT_PORT}`);
+          ZeroconfManager.StartGroupZeroconf().catch(e =>
+            Logger.debug(`Unable to advertise setup group: ${e}`),
+          );
+        },
       );
     } catch (e) {
       this.server = null;
@@ -379,6 +391,13 @@ class ManagementServer_ {
       }
     });
     WakeLock.release();
+    try {
+      ZeroconfManager.StopGroupZeroconf().catch(e =>
+        Logger.debug(`Unable to stop setup group advertisement: ${e}`),
+      );
+    } catch (e) {
+      Logger.debug(`Unable to stop setup group advertisement: ${e}`);
+    }
     Logger.info('Management server stopped');
   };
 
@@ -467,8 +486,10 @@ class ManagementServer_ {
       `Connection: close\r\n` +
       `X-Content-Type-Options: nosniff\r\n\r\n`;
     try {
-      socket.write(Buffer.concat([Buffer.from(head, 'utf8'), payload]));
-      socket.end();
+      // Writing and ending separately races the native socket close on some
+      // devices and can truncate the response. `end(data)` writes the full
+      // buffer before closing the connection.
+      socket.end(Buffer.concat([Buffer.from(head, 'utf8'), payload]));
     } catch (e) {
       Logger.debug(`Unable to write management response: ${e}`);
       socket.destroy();
@@ -489,6 +510,27 @@ class ManagementServer_ {
       return '';
     }
     return header.slice(7).trim();
+  };
+
+  private groupProof = (headers: Record<string, string>): {
+    challenge: string;
+    response: string;
+  } => ({
+    challenge: headers['x-group-challenge'] ?? '',
+    response: headers['x-group-response'] ?? '',
+  });
+
+  private isGroupAuthenticated = async (
+    headers: Record<string, string>,
+  ): Promise<boolean> => {
+    const {challenge, response} = this.groupProof(headers);
+    if (!challenge || !response) {
+      return false;
+    }
+    if (!(await GroupSettings.isEnabled())) {
+      return false;
+    }
+    return GroupSettings.verifyLocalResponse(challenge, response);
   };
 
   private isAuthenticated = (token: string): boolean => {
@@ -544,6 +586,18 @@ class ManagementServer_ {
     }
   }
 
+  private displayName = async (): Promise<string> => {
+    const [configuredName, deviceInfo] = await Promise.all([
+      this.safeGet(() => Settings.getDeviceName(), ''),
+      this.safeGet(() => DeviceCompat.getInfo(), null),
+    ]);
+    return (
+      configuredName ||
+      [deviceInfo?.brand, deviceInfo?.model].filter(Boolean).join(' ').trim() ||
+      ''
+    );
+  };
+
   private status = async (): Promise<Record<string, unknown>> => {
     const [localIP, managementEnabled, hasPin, backgroundEnabled, haConfigured] =
       await Promise.all([
@@ -553,11 +607,15 @@ class ManagementServer_ {
         BackgroundTaskManager.getIsEnabled(),
         HASettings.isConfigured(),
       ]);
-    const deviceName = await this.safeGet(() => Settings.getDeviceName(), '');
+    const deviceName = await this.displayName();
     const uuidValue = await this.safeGet(() => Settings.getHMUUID(), '');
     const micGain = await this.safeGet(() => Settings.getMicGain(), 1);
     const announceVolume = await this.safeGet(() => Settings.getAnnounceVolume(), 1);
     const playbackVolume = await this.safeGet(() => Settings.getPlaybackVolume(), 1);
+    const displayState = await this.safeGet(
+      () => IntegrationState.getDisplayState(),
+      null,
+    );
     return {
       appVersion: APP_VERSION,
       deviceName,
@@ -577,6 +635,10 @@ class ManagementServer_ {
       micGain,
       announceVolume,
       playbackVolume,
+      battery_level: displayState?.battery_level ?? null,
+      battery_charging: displayState?.battery_charging ?? false,
+      batteryLevel: displayState?.battery_level ?? null,
+      batteryCharging: displayState?.battery_charging ?? false,
     };
   };
 
@@ -665,6 +727,105 @@ class ManagementServer_ {
         this.respondJson(socket, 200, {token: this.issueSession()});
       } catch (e: any) {
         this.respondJson(socket, 400, {error: e?.message ?? 'Unable to set PIN'});
+      }
+      return;
+    }
+
+    // Setup group endpoints. /join redeems an invite; the other endpoints use
+    // a challenge derived from that invite instead of the management PIN.
+    if (method === 'GET' && path === '/api/group/challenge') {
+      this.respondJson(socket, 200, await GroupSettings.localChallenge());
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/group/join') {
+      if (this.isLocked(ip)) {
+        this.respondJson(socket, 429, {error: 'Too many attempts. Try again shortly.'});
+        return;
+      }
+      const data = parseJson(body);
+      if (!data) {
+        this.respondJson(socket, 400, {error: 'Invalid JSON'});
+        return;
+      }
+      if (!(await GroupSettings.isEnabled())) {
+        this.respondJson(socket, 403, {error: 'Setup group is disabled on this device'});
+        return;
+      }
+      if (!(await ManagementSettings.hasPin())) {
+        this.respondJson(socket, 400, {error: 'Set a management PIN before joining a group'});
+        return;
+      }
+      const invite = await GroupSettings.verifyInvite(
+        normalizeInvite(String(data.invite ?? '')),
+      );
+      if (!invite) {
+        this.recordFailure(ip);
+        this.respondJson(socket, 401, {error: 'Invalid or expired invite'});
+        return;
+      }
+      const host = String(data.host ?? '').trim();
+      if (!/^[A-Za-z0-9.-]+$/.test(host)) {
+        this.respondJson(socket, 400, {error: 'Invalid device address'});
+        return;
+      }
+      const remoteUuid = String(data.uuid ?? '').slice(0, 128);
+      const localUuid = await this.safeGet(() => Settings.getHMUUID(), '');
+      if (remoteUuid && remoteUuid === localUuid) {
+        this.respondJson(socket, 400, {error: 'A device cannot join itself'});
+        return;
+      }
+      this.clearFailures(ip);
+      const member = await GroupSettings.addMember({
+        name: String(data.name ?? host).slice(0, 64) || host,
+        host,
+        url: `http://${host}:${MANAGEMENT_PORT}/`,
+        uuid: remoteUuid,
+        inviteId: invite.id,
+      });
+      this.respondJson(socket, 200, {
+        ok: true,
+        memberId: member.id,
+        primary: {
+          name: await this.displayName(),
+          uuid: localUuid,
+        },
+      });
+      return;
+    }
+
+    if (
+      (method === 'GET' && path === '/api/group/status') ||
+      (method === 'POST' && path === '/api/group/action')
+    ) {
+      if (!(await this.isGroupAuthenticated(headers))) {
+        this.respondJson(socket, 401, {error: 'Invalid group invite'});
+        return;
+      }
+      if (method === 'GET' && path === '/api/group/status') {
+        this.respondJson(socket, 200, {
+          ...(await this.status()),
+          group: await GroupSettings.summary(),
+        });
+        return;
+      }
+      const data = parseJson(body);
+      if (!data) {
+        this.respondJson(socket, 400, {error: 'Invalid JSON'});
+        return;
+      }
+      const action = String(data.action ?? '');
+      if (!GroupActions.isSupported(action)) {
+        this.respondJson(socket, 400, {error: 'Unsupported group action'});
+        return;
+      }
+      try {
+        await GroupActions.run(action, data);
+        this.respondJson(socket, 200, {ok: true});
+      } catch (e: any) {
+        this.respondJson(socket, 400, {
+          error: `Group action failed: ${e?.message ?? e}`,
+        });
       }
       return;
     }

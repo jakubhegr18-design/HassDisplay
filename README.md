@@ -26,6 +26,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **New `hass_display` integration** with a config flow, sensors, a charging binary sensor, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
+- **Setup group**: one primary device can invite other HassDisplay devices and view status or run core actions (screensaver, dashboard, volume, wake source, HA reconnect, background service) over the LAN. Devices are found by zeroconf or manual IP; invites are short-lived and never expose the management PIN.
 - **Automatic APK builds** on every push and downloadable releases on version tags.
 
 ## Being built next
@@ -138,6 +139,19 @@ Web management runs **on the tablet**, not in the cloud, and is off by default.
 4. Open that URL from another device on the same Wi-Fi and sign in with the PIN/password.
 
 The page lets you view connection and service status and edit HA URL/token, device name, volumes, mic gain, background service, and the management toggle/PIN. Sessions expire after one hour; five failed sign-in attempts trigger a 30-second lockout. Turning management off in the app (or in the page) stops the server immediately.
+
+---
+
+## Setup group
+
+Setup group lets one device control a set of other HassDisplay devices on the same Wi-Fi. It reuses local web management, so **web management and a PIN must be enabled on every device** before inviting or joining.
+
+1. On the primary device, open **Settings → Setup group** and enable it.
+2. Tap **Create invite**. Copy the `HDG-XXXX-XXXX` code and share it with the other device. The code can only be redeemed for ten minutes.
+3. On each secondary device, open **Settings → Setup group**, enter the invite code, then either pick a device from **Find devices** or type its IP address and tap **Join by IP**.
+4. The primary device lists every joined device under **Devices you control**. Tap **Status** to refresh HA/service/battery state, or use the action buttons to start/stop the screensaver, open the dashboard, adjust volume, change wake source, reconnect Home Assistant, or toggle the background service.
+
+Discovery uses the same zeroconf mechanism as Home Assistant, with manual IP as a fallback. The invite is used to derive a shared secret; requests use a one-time challenge/response, so neither the invite nor the management PIN is sent in plaintext. HA tokens and management PINs are never shared between devices. Removing a device or leaving the group does not change any device's management PIN.
 
 ---
 

@@ -24,6 +24,7 @@ import type {
   WakeWordSettings,
   WakeWordSource,
 } from './wakeWord';
+import SetupGroupView from './SetupGroupView';
 
 interface SettingsViewProps {
   hasAudioPermission: boolean;
@@ -407,6 +408,13 @@ export default function SettingsView({
           <Text style={styles.message}>{managementMessage}</Text>
         ) : null}
       </View>
+
+      <Separator />
+
+      <SetupGroupView
+        managementEnabled={managementEnabled}
+        hasManagementPin={hasManagementPin}
+      />
 
       <Separator />
 
