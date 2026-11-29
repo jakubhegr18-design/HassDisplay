@@ -22,6 +22,7 @@ export const STORAGE_KEY_WAKE_SOURCE = 'hassdisplay.wake.source';
 export const STORAGE_KEY_WAKE_MODEL = 'hassdisplay.wake.model';
 export const STORAGE_KEY_VOICE_INDICATOR = 'hassdisplay.voice.indicator';
 export const STORAGE_KEY_VOICE_CHIME = 'hassdisplay.voice.chime';
+export const STORAGE_KEY_BATTERY_BADGE = 'hassdisplay.ui.batteryBadge';
 export const STORAGE_KEY_CHARGE_LIMIT_MODE = 'hassdisplay.charge.mode';
 export const STORAGE_KEY_CHARGE_LIMIT_PERCENT = 'hassdisplay.charge.limitPercent';
 export const STORAGE_KEY_RESUME_CHARGE_PERCENT = 'hassdisplay.charge.resumePercent';
@@ -37,6 +38,8 @@ export const STORAGE_KEY_SCREENSAVER_SLIDE_SECONDS =
 // Emitted when either HA's wake engine or the on-device model detects a phrase.
 export const EVENT_WAKE_DETECTION = 'hassdisplay-wake-detection';
 export const EVENT_VOICE_STOPPED = 'hassdisplay-voice-stopped';
+export const EVENT_VOICE_TRANSCRIPT = 'hassdisplay-voice-transcript';
+export const EVENT_VOICE_RESPONSE = 'hassdisplay-voice-response';
 export const EVENT_ON_DEVICE_WAKE = 'hassdisplay-on-device-wake';
 export const AUDIO_INFO = {
   // samples per second

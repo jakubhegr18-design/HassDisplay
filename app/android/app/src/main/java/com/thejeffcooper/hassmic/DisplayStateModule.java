@@ -137,4 +137,30 @@ public class DisplayStateModule extends ReactContextBaseJavaModule {
       promise.reject("SET_BRIGHTNESS", e.getMessage());
     }
   }
+
+  @ReactMethod
+  @SuppressWarnings("deprecation")
+  public void wakeScreen(Promise promise) {
+    try {
+      PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+      if (pm == null) {
+        promise.resolve(false);
+        return;
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH && pm.isInteractive()) {
+        promise.resolve(true);
+        return;
+      }
+      PowerManager.WakeLock wakeLock =
+          pm.newWakeLock(
+              PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                  | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                  | PowerManager.ON_AFTER_RELEASE,
+              "HassDisplay:WakeWord");
+      wakeLock.acquire(5000);
+      promise.resolve(true);
+    } catch (Exception e) {
+      promise.reject("WAKE_SCREEN", e.getMessage());
+    }
+  }
 }

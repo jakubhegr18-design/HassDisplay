@@ -4,7 +4,9 @@ import {HMLogger} from './logger';
 import {
   APP_VERSION,
   AUDIO_INFO,
+  EVENT_VOICE_RESPONSE,
   EVENT_VOICE_STOPPED,
+  EVENT_VOICE_TRANSCRIPT,
   EVENT_WAKE_DETECTION,
   WYOMING_PORT,
 } from './constants';
@@ -152,23 +154,18 @@ class WyomingPacket {
   }
 
   toBytes = () => {
-    let pl = this._payload.length;
-    let jsonstr = JSON.stringify({
+    const pl = this._payload.length;
+    const jsonstr = JSON.stringify({
       type: this._type,
       payload_length: pl,
       data: this._data,
     });
-    let outBytes = new Uint8Array(jsonstr.length + this._payload.length + 1);
-    let j = 0;
-    for (let i = 0; i < jsonstr.length; i++) {
-      outBytes[j] = jsonstr[i].codePointAt(0) || 0;
-      j++;
-    }
-    outBytes[j] = '\n'.codePointAt(0) || 0;
-    j++;
-    for (let i = 0; i < this._payload.length; i++) {
-      outBytes[j] = this._payload[i];
-      j++;
+    const jsonBytes = new TextEncoder().encode(jsonstr);
+    const outBytes = new Uint8Array(jsonBytes.length + 1 + this._payload.length);
+    outBytes.set(jsonBytes, 0);
+    outBytes[jsonBytes.length] = 10; // '\n'
+    if (this._payload.length > 0) {
+      outBytes.set(this._payload, jsonBytes.length + 1);
     }
     return outBytes;
   };
@@ -239,8 +236,9 @@ class ReceiveStateMachine {
   // bytes (fed in by next()) and emits Wyoming packets using the callback
   // passed in the constructor.
   private _byteHandler = (async function* (ethis) {
+    const utf8Decoder = new TextDecoder('utf-8');
     while (true) {
-      let jsonBytes: string[] = [];
+      let jsonBytes: number[] = [];
       let pktout: WyomingPacket = new WyomingPacket({});
       let d: number | undefined = 0;
 
@@ -252,7 +250,7 @@ class ReceiveStateMachine {
           // If we were waiting for data, we can continue processing
           continue;
         } else {
-          jsonBytes.push(String.fromCharCode(d || 0));
+          jsonBytes.push(d || 0);
         }
       } while (d != '\n'.charCodeAt(0));
 
@@ -263,14 +261,14 @@ class ReceiveStateMachine {
 
       // otherwise, try to parse the message
       let pktobj: {[key: string]: any} = {};
+      let jsonText = '';
       try {
-        pktobj = JSON.parse(jsonBytes.join(''));
+        jsonText = utf8Decoder.decode(new Uint8Array(jsonBytes));
+        pktobj = JSON.parse(jsonText);
         pktout = new WyomingPacket(pktobj);
         jsonBytes = [];
       } catch (e) {
-        Logger.debug(
-          `Error parsing wyoming json message: ${jsonBytes.join('')}`,
-        );
+        Logger.debug(`Error parsing wyoming json message: ${jsonText}`);
         continue;
       }
 
@@ -278,7 +276,7 @@ class ReceiveStateMachine {
       //TODO: Need to manage index of data if end of buffer is reached
       let data_bytes = pktobj['data_length'] || 0;
       if (data_bytes > 0) {
-        let objData = [];
+        let objData: number[] = [];
 
         do {
           d = ethis.dataQueueShift();
@@ -287,16 +285,16 @@ class ReceiveStateMachine {
             yield;
             continue;
           }
-          objData.push(String.fromCharCode(d));
+          objData.push(d);
         } while (objData.length < pktobj['data_length']);
 
         if (objData.length > 0) {
+          let dataText = '';
           try {
-            pktout.setData(JSON.parse(objData.join('')));
+            dataText = utf8Decoder.decode(new Uint8Array(objData));
+            pktout.setData(JSON.parse(dataText));
           } catch (e) {
-            Logger.debug(
-              'Error parsing wyoming json data: ' + objData.join(''),
-            );
+            Logger.debug(`Error parsing wyoming json data: ${dataText}`);
             continue;
           }
         }
@@ -658,6 +656,20 @@ class ClientHandler {
           break;
 
         case 'transcribe':
+          break;
+
+        case 'transcript':
+          Logger.info(`Transcript: ${p.getProp('text')}`);
+          DeviceEventEmitter.emit(EVENT_VOICE_TRANSCRIPT, {
+            text: p.getProp('text') || '',
+          });
+          break;
+
+        case 'synthesize':
+          Logger.info(`Synthesize: ${p.getProp('text')}`);
+          DeviceEventEmitter.emit(EVENT_VOICE_RESPONSE, {
+            text: p.getProp('text') || '',
+          });
           break;
 
         case 'voice-started':

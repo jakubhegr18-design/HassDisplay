@@ -50,6 +50,8 @@ interface SettingsViewProps {
   onChimeChange: (enabled: boolean) => void;
   indicatorEnabled: boolean;
   onIndicatorChange: (enabled: boolean) => void;
+  batteryBadgeEnabled: boolean;
+  onBatteryBadgeChange: (enabled: boolean) => void;
   screensaverSettings: ScreensaverSettingsType;
   onScreensaverChange: (changes: Partial<ScreensaverSettingsType>) => void;
   managementEnabled: boolean;
@@ -100,6 +102,8 @@ export default function SettingsView({
   onChimeChange,
   indicatorEnabled,
   onIndicatorChange,
+  batteryBadgeEnabled,
+  onBatteryBadgeChange,
   screensaverSettings,
   onScreensaverChange,
   managementEnabled,
@@ -284,6 +288,13 @@ export default function SettingsView({
         <View style={styles.row}>
           <Text style={styles.label}>Show listening indicator:</Text>
           <Switch onValueChange={onIndicatorChange} value={indicatorEnabled} />
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Show battery percentage:</Text>
+          <Switch
+            onValueChange={onBatteryBadgeChange}
+            value={batteryBadgeEnabled}
+          />
         </View>
       </View>
 

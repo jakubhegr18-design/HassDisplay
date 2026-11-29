@@ -1,4 +1,4 @@
-// Small non-blocking indicator shown when HA's micro_wake_word fires.
+// Listening/transcript indicator shown during voice interactions.
 import {useEffect} from 'react';
 import {
   StyleSheet,
@@ -11,25 +11,34 @@ import {
 interface ListeningOverlayProps {
   visible: boolean;
   wakeWord: string;
+  transcript: string;
+  response: string;
   onDismiss: () => void;
 }
 
 export default function ListeningOverlay({
   visible,
   wakeWord,
+  transcript,
+  response,
   onDismiss,
 }: ListeningOverlayProps) {
   const {width} = useWindowDimensions();
+
+  const hasTranscript = transcript.trim().length > 0;
+  const hasResponse = response.trim().length > 0;
 
   useEffect(() => {
     if (!visible) {
       return;
     }
-    // HA normally sends voice-stopped; this is a safety net for pipelines
-    // that end without one.
-    const timer = setTimeout(onDismiss, 15000);
+    // Safety net for pipelines that never send voice-stopped.
+    const timer = setTimeout(
+      onDismiss,
+      hasTranscript || hasResponse ? 15000 : 20000,
+    );
     return () => clearTimeout(timer);
-  }, [visible, onDismiss]);
+  }, [visible, hasTranscript, hasResponse, onDismiss]);
 
   if (!visible) {
     return null;
@@ -41,10 +50,26 @@ export default function ListeningOverlay({
       onPress={onDismiss}
       accessibilityLabel="Dismiss listening indicator">
       <View style={styles.pill}>
-        <View style={styles.dot} />
-        <Text style={styles.text}>Listening…</Text>
-        {wakeWord && wakeWord !== 'none' ? (
-          <Text style={styles.wakeWord}>{wakeWord}</Text>
+        <View style={styles.row}>
+          <View style={[styles.dot, (hasTranscript || hasResponse) && styles.dotDone]} />
+          <Text style={styles.text}>
+            {hasResponse ? 'Assistant' : hasTranscript ? 'You said' : 'Listening…'}
+          </Text>
+          {!hasTranscript && !hasResponse && wakeWord && wakeWord !== 'none' ? (
+            <Text style={styles.wakeWord}>{wakeWord}</Text>
+          ) : null}
+        </View>
+        {hasTranscript ? (
+          <View style={styles.block}>
+            <Text style={styles.label}>You said</Text>
+            <Text style={styles.transcript}>{transcript}</Text>
+          </View>
+        ) : null}
+        {hasResponse ? (
+          <View style={styles.block}>
+            <Text style={styles.label}>Assistant</Text>
+            <Text style={styles.response}>{response}</Text>
+          </View>
         ) : null}
       </View>
     </TouchableOpacity>
@@ -60,12 +85,15 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    maxWidth: '88%',
     backgroundColor: '#10243ddd',
     borderRadius: 20,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 10,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   dot: {
     width: 8,
@@ -73,6 +101,9 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#66e0a3',
     marginRight: 8,
+  },
+  dotDone: {
+    backgroundColor: '#4fc3f7',
   },
   text: {
     color: '#ffffff',
@@ -83,5 +114,22 @@ const styles = StyleSheet.create({
     color: '#9fc7e8',
     fontSize: 12,
     marginLeft: 8,
+  },
+  block: {
+    marginTop: 8,
+  },
+  label: {
+    color: '#9fc7e8',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  transcript: {
+    color: '#ffffff',
+    fontSize: 16,
+  },
+  response: {
+    color: '#d7ecff',
+    fontSize: 15,
   },
 });

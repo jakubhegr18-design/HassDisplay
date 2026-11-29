@@ -2,9 +2,11 @@
 // listening indicator, and hass_display sensor state. Home Assistant starts
 // the pipeline at ASR when the tablet detects the phrase, so it never runs its
 // own wake stage and cannot supply an activation sound for this path.
-import {DeviceEventEmitter, EmitterSubscription} from 'react-native';
+import {DeviceEventEmitter, EmitterSubscription, NativeModules} from 'react-native';
 import {
+  EVENT_VOICE_RESPONSE,
   EVENT_VOICE_STOPPED,
+  EVENT_VOICE_TRANSCRIPT,
   EVENT_WAKE_DETECTION,
 } from './constants';
 import {HAClient} from './haClient';
@@ -18,6 +20,8 @@ const Logger = new HMLogger('voiceSession.ts');
 export interface VoiceState {
   listening: boolean;
   wakeWord: string;
+  transcript: string;
+  response: string;
 }
 
 type VoiceListener = (state: VoiceState) => void;
@@ -52,11 +56,17 @@ function makeChime(): Uint8Array {
 const CHIME_PCM = makeChime();
 
 class VoiceSession_ {
-  private state: VoiceState = {listening: false, wakeWord: 'none'};
+  private state: VoiceState = {
+    listening: false,
+    wakeWord: 'none',
+    transcript: '',
+    response: '',
+  };
   private listeners = new Set<VoiceListener>();
   private subscriptions: EmitterSubscription[] = [];
   private chimeStream: number | null = null;
   private lastDetectionAt = 0;
+  private dismissTimer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
 
   start = (): void => {
@@ -67,6 +77,11 @@ class VoiceSession_ {
     this.subscriptions.push(
       DeviceEventEmitter.addListener(EVENT_WAKE_DETECTION, this.onDetection),
       DeviceEventEmitter.addListener(EVENT_VOICE_STOPPED, this.onVoiceStopped),
+      DeviceEventEmitter.addListener(
+        EVENT_VOICE_TRANSCRIPT,
+        this.onTranscript,
+      ),
+      DeviceEventEmitter.addListener(EVENT_VOICE_RESPONSE, this.onResponse),
     );
     Logger.info('Listening for micro_wake_word detection events');
   };
@@ -74,6 +89,7 @@ class VoiceSession_ {
   stop = (): void => {
     this.subscriptions.forEach(subscription => subscription.remove());
     this.subscriptions = [];
+    this.clearDismissTimer();
     this.started = false;
   };
 
@@ -90,9 +106,39 @@ class VoiceSession_ {
     if (!this.state.listening) {
       return;
     }
-    this.state = {...this.state, listening: false};
+    this.clearDismissTimer();
+    this.state = {
+      listening: false,
+      wakeWord: 'none',
+      transcript: '',
+      response: '',
+    };
     this.notify();
     this.pushState();
+  };
+
+  private clearDismissTimer = (): void => {
+    if (this.dismissTimer) {
+      clearTimeout(this.dismissTimer);
+      this.dismissTimer = null;
+    }
+  };
+
+  private scheduleDismiss = (ms: number): void => {
+    this.clearDismissTimer();
+    this.dismissTimer = setTimeout(() => {
+      this.dismissTimer = null;
+      if (this.state.listening) {
+        this.state = {
+          listening: false,
+          wakeWord: 'none',
+          transcript: '',
+          response: '',
+        };
+        this.notify();
+        this.pushState();
+      }
+    }, ms);
   };
 
   private notify = (): void => {
@@ -163,17 +209,68 @@ class VoiceSession_ {
       return;
     }
     this.lastDetectionAt = now;
-    this.state = {listening: true, wakeWord: name};
+    this.clearDismissTimer();
+    (NativeModules as any).DisplayState?.wakeScreen?.().catch(() => {});
+    this.state = {
+      listening: true,
+      wakeWord: name,
+      transcript: '',
+      response: '',
+    };
     this.notify();
     this.pushState();
     Logger.info(`Wake word detected: ${name}`);
     await this.playChime();
   };
 
-  private onVoiceStopped = (): void => {
-    this.state = {...this.state, listening: false};
+  private onTranscript = (data: any): void => {
+    const text = typeof data?.text === 'string' ? data.text.trim() : '';
+    if (!text) {
+      return;
+    }
+    this.clearDismissTimer();
+    this.state = {
+      ...this.state,
+      listening: true,
+      transcript: text,
+    };
     this.notify();
-    this.pushState();
+    Logger.info(`Transcript: ${text}`);
+  };
+
+  private onResponse = (data: any): void => {
+    const text = typeof data?.text === 'string' ? data.text.trim() : '';
+    if (!text) {
+      return;
+    }
+    this.clearDismissTimer();
+    this.state = {
+      ...this.state,
+      listening: true,
+      response: text,
+    };
+    this.notify();
+    Logger.info(`Assistant response: ${text}`);
+  };
+
+  private onVoiceStopped = (): void => {
+    if (this.state.transcript || this.state.response) {
+      // Keep the conversation visible briefly so the user can read it.
+      this.state = {...this.state, listening: true};
+      this.notify();
+      this.pushState();
+      this.scheduleDismiss(10000);
+    } else {
+      this.clearDismissTimer();
+      this.state = {
+        listening: false,
+        wakeWord: 'none',
+        transcript: '',
+        response: '',
+      };
+      this.notify();
+      this.pushState();
+    }
   };
 }
 

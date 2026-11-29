@@ -30,6 +30,8 @@ import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
 import {VoiceSettings} from "./voiceSettings";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {STORAGE_KEY_BATTERY_BADGE} from "./constants";
 import {IntegrationState, type DisplayState} from "./integrationState";
 import {
   WakeWord,
@@ -88,6 +90,8 @@ export default function Index() {
   const [voiceState, setVoiceState] = useState<VoiceState>({
     listening: false,
     wakeWord: "none",
+    transcript: "",
+    response: "",
   });
   const [wakeWordSettings, setWakeWordSettings] = useState<WakeWordSettingsType>(
     {source: "device", model: "okay_nabu"}
@@ -95,6 +99,7 @@ export default function Index() {
   const [wakeWordModels, setWakeWordModels] = useState<WakeWordModel[]>([]);
   const [chimeEnabled, setChimeEnabled] = useState(true);
   const [indicatorEnabled, setIndicatorEnabled] = useState(true);
+  const [batteryBadgeEnabled, setBatteryBadgeEnabled] = useState(true);
   const [screensaverSettings, setScreensaverSettings] = useState<
     ScreensaverSettingsType
   >({
@@ -373,6 +378,15 @@ export default function Index() {
     setIndicatorEnabled(enabled);
   };
 
+  const changeBatteryBadge = async (enabled: boolean) => {
+    setBatteryBadgeEnabled(enabled);
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_BATTERY_BADGE, String(enabled));
+    } catch {
+      // Keep UI responsive even if persistence fails.
+    }
+  };
+
   const changeScreensaverSettings = async (
     changes: Partial<ScreensaverSettingsType>
   ) => {
@@ -566,13 +580,15 @@ export default function Index() {
       ScreensaverSettings.get(),
       WakeWord.getSettings(),
       WakeWord.getModels(),
+      AsyncStorage.getItem(STORAGE_KEY_BATTERY_BADGE),
     ])
-      .then(([chime, indicator, screensaver, wake, models]) => {
+      .then(([chime, indicator, screensaver, wake, models, batteryBadge]) => {
         setChimeEnabled(chime);
         setIndicatorEnabled(indicator);
         setScreensaverSettings(screensaver);
         setWakeWordSettings(wake);
         setWakeWordModels(models);
+        setBatteryBadgeEnabled(batteryBadge !== "false");
       })
       .catch(() => {});
 
@@ -789,7 +805,7 @@ export default function Index() {
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#000000" />
       <View style={styles.root} {...panHandlers} onTouchStart={noteInteraction}>
-        {batteryLabel ? (
+        {batteryBadgeEnabled && batteryLabel ? (
           <View style={styles.batteryBadge} pointerEvents="none">
             <Text style={styles.batteryBadgeText}>{batteryLabel}</Text>
           </View>
@@ -841,6 +857,8 @@ export default function Index() {
             onChimeChange={changeChime}
             indicatorEnabled={indicatorEnabled}
             onIndicatorChange={changeIndicator}
+            batteryBadgeEnabled={batteryBadgeEnabled}
+            onBatteryBadgeChange={changeBatteryBadge}
             screensaverSettings={screensaverSettings}
             onScreensaverChange={changeScreensaverSettings}
             managementEnabled={managementEnabled}
@@ -871,6 +889,8 @@ export default function Index() {
         <ListeningOverlay
           visible={indicatorEnabled && voiceState.listening && !screensaverActive}
           wakeWord={voiceState.wakeWord}
+          transcript={voiceState.transcript}
+          response={voiceState.response}
           onDismiss={() => VoiceSession.dismiss()}
         />
 
