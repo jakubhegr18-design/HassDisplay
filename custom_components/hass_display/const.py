@@ -18,6 +18,7 @@ CONF_DEVICE_ID = "device_id"
 HASSMIC_PORT = 11700
 
 PLATFORMS = [
+    Platform.BINARY_SENSOR,
     Platform.SENSOR,
     Platform.NUMBER,
     Platform.SWITCH,

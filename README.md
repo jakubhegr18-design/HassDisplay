@@ -23,7 +23,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Clock and photo screensaver** using a device gallery/folder, started manually from the quick menu or automatically after idle.
 - **Compact card mode** as a lightweight fallback, with category tabs, suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
 - **Two-finger swipe up from the bottom** opens a quick menu with actions, status, live battery/charging state, and a dedicated **Settings** page. A small battery badge on the dashboard also shows the charge level and charging state.
-- **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
+- **New `hass_display` integration** with a config flow, sensors, a charging binary sensor, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
 - **Automatic APK builds** on every push and downloadable releases on version tags.
@@ -148,7 +148,7 @@ The page lets you view connection and service status and edit HA URL/token, devi
 HassDisplay ships a HACS-compatible custom integration. Click the **Add to HACS** button above, or add it manually:
 
 1. In HACS, add `https://github.com/jakubhegr18-design/HassDisplay` as a **custom repository** of type **Integration**.
-2. Install (or update to) **HassDisplay Integration** version `0.2.1` or newer.
+2. Install (or update to) **HassDisplay Integration** version `0.2.2` or newer.
 3. Restart Home Assistant. A restart is required after installing or updating the integration so its WebSocket commands are registered.
 4. When the Android app is running on the same network, Home Assistant discovers it automatically — click **Configure** on the discovered **HassDisplay** device and give it a name.
 5. To add it manually, go to **Settings → Devices & services → Add integration**, search for **HassDisplay**, and enter the tablet's **IP address** (for example `192.168.1.125`). You do **not** need a device ID; one is generated for you. The device ID field is only for re-adding a tablet you paired before.

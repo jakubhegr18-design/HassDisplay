@@ -42,11 +42,14 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "battery_charging": {"name": "Charging"}
+    },
     "sensor": {
       "battery_level": {"name": "Battery level"},
       "battery_temperature": {"name": "Battery temperature"},
       "battery_health": {"name": "Battery health"},
-      "battery_charging": {"name": "Battery charging"},
+      "battery_charging": {"name": "Battery charging (raw)"},
       "charge_limit_mode": {"name": "Charge limit mode"},
       "screen_on": {"name": "Screen on"},
       "wake_word": {"name": "Wake word"},

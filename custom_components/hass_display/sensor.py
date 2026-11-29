@@ -48,6 +48,8 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key=STATE_BATTERY_CHARGING,
         translation_key="battery_charging",
+        # The binary_sensor platform provides the user-facing charging state.
+        entity_registry_enabled_default=False,
     ),
     SensorEntityDescription(
         key=STATE_CHARGE_LIMIT_MODE,
