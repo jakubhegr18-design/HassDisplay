@@ -70,6 +70,12 @@ plays a short local activation sound and updates its listening indicator and
 `hass_display` sensors. Use **Settings → Wake word → Play activation sound** to
 turn the sound off if you prefer silence.
 
+**Settings → Display → Assist overlay over apps** enables a floating version of
+the assistant-style transcript/response card. Turning it on opens Android's
+**Display over other apps** permission screen; after granting it the card is
+shown above other apps. Without the permission it remains inside the app as
+before. Tap the overlay to dismiss it.
+
 Open **Settings → Wake word** to choose the model (`Okay Nabu`, `Hey Jarvis`, or
 `Hey Mycroft`) or switch the wake source to **Home Assistant**. The HA source is
 a fallback: it requires a wake-word engine such as `micro_wake_word` to be

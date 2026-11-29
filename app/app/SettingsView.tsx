@@ -52,6 +52,9 @@ interface SettingsViewProps {
   onIndicatorChange: (enabled: boolean) => void;
   batteryBadgeEnabled: boolean;
   onBatteryBadgeChange: (enabled: boolean) => void;
+  assistOverlayEnabled: boolean;
+  assistOverlayPermissionGranted: boolean;
+  onAssistOverlayChange: (enabled: boolean) => void;
   screensaverSettings: ScreensaverSettingsType;
   onScreensaverChange: (changes: Partial<ScreensaverSettingsType>) => void;
   managementEnabled: boolean;
@@ -143,6 +146,9 @@ export default function SettingsView({
   onIndicatorChange,
   batteryBadgeEnabled,
   onBatteryBadgeChange,
+  assistOverlayEnabled,
+  assistOverlayPermissionGranted,
+  onAssistOverlayChange,
   screensaverSettings,
   onScreensaverChange,
   managementEnabled,
@@ -336,6 +342,25 @@ export default function SettingsView({
             value={batteryBadgeEnabled}
           />
         </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Assist overlay over apps:</Text>
+          <ModernSwitch
+            onValueChange={onAssistOverlayChange}
+            value={assistOverlayEnabled}
+          />
+        </View>
+        <Text style={styles.status}>
+          {assistOverlayPermissionGranted
+            ? 'Permission granted — the card also appears above other apps.'
+            : 'Permission missing — the indicator stays inside HassDisplay.'}
+        </Text>
+        {assistOverlayEnabled && !assistOverlayPermissionGranted ? (
+          <PillButton
+            title="Grant overlay permission"
+            onPress={() => onAssistOverlayChange(true)}
+            subtle
+          />
+        ) : null}
       </View>
 
       <Separator />

@@ -1,4 +1,5 @@
 import {
+  AppState,
   BackHandler,
   PermissionsAndroid,
   Platform,
@@ -26,6 +27,7 @@ import {
 import DashboardView from "./DashboardView";
 import HaWebView from "./HaWebView";
 import ListeningOverlay from "./ListeningOverlay";
+import {AssistOverlay} from "./assistOverlay";
 import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
@@ -36,7 +38,10 @@ import {
   type TimerSnapshot,
 } from "./timerState";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {STORAGE_KEY_BATTERY_BADGE} from "./constants";
+import {
+  STORAGE_KEY_ASSIST_OVERLAY,
+  STORAGE_KEY_BATTERY_BADGE,
+} from "./constants";
 import {IntegrationState, type DisplayState} from "./integrationState";
 import {
   WakeWord,
@@ -104,6 +109,8 @@ export default function Index() {
   const [wakeWordModels, setWakeWordModels] = useState<WakeWordModel[]>([]);
   const [chimeEnabled, setChimeEnabled] = useState(true);
   const [indicatorEnabled, setIndicatorEnabled] = useState(true);
+  const [assistOverlayAvailable, setAssistOverlayAvailable] = useState(false);
+  const [assistOverlayEnabled, setAssistOverlayEnabled] = useState(true);
   const [batteryBadgeEnabled, setBatteryBadgeEnabled] = useState(true);
   const [timerSnapshot, setTimerSnapshot] = useState<TimerSnapshot>({
     active: false,
@@ -400,6 +407,25 @@ export default function Index() {
     }
   };
 
+  const changeAssistOverlay = async (enabled: boolean) => {
+    setAssistOverlayEnabled(enabled);
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_ASSIST_OVERLAY, String(enabled));
+    } catch {
+      // Keep UI responsive even if persistence fails.
+    }
+    if (enabled) {
+      const granted = await AssistOverlay.canDraw();
+      if (!granted) {
+        // Android cannot show a dialog for SYSTEM_ALERT_WINDOW; the system
+        // settings screen is the only way for the user to grant it.
+        await AssistOverlay.openSettings();
+      }
+    } else {
+      AssistOverlay.hide();
+    }
+  };
+
   const changeScreensaverSettings = async (
     changes: Partial<ScreensaverSettingsType>
   ) => {
@@ -596,15 +622,27 @@ export default function Index() {
       WakeWord.getSettings(),
       WakeWord.getModels(),
       AsyncStorage.getItem(STORAGE_KEY_BATTERY_BADGE),
+      AsyncStorage.getItem(STORAGE_KEY_ASSIST_OVERLAY),
     ])
-      .then(([chime, indicator, screensaver, wake, models, batteryBadge]) => {
-        setChimeEnabled(chime);
-        setIndicatorEnabled(indicator);
-        setScreensaverSettings(screensaver);
-        setWakeWordSettings(wake);
-        setWakeWordModels(models);
-        setBatteryBadgeEnabled(batteryBadge !== "false");
-      })
+      .then(
+        ([
+          chime,
+          indicator,
+          screensaver,
+          wake,
+          models,
+          batteryBadge,
+          assistOverlay,
+        ]) => {
+          setChimeEnabled(chime);
+          setIndicatorEnabled(indicator);
+          setScreensaverSettings(screensaver);
+          setWakeWordSettings(wake);
+          setWakeWordModels(models);
+          setBatteryBadgeEnabled(batteryBadge !== "false");
+          setAssistOverlayEnabled(assistOverlay !== "false");
+        }
+      )
       .catch(() => {});
 
     DashboardSettings.waitForReady().then(async () => {
@@ -711,6 +749,23 @@ export default function Index() {
     checkAudioPermission().then((ok) => setHasAudioPermission(ok));
     checkNotificationPermission().then((ok) => setHasNotificationPermission(ok));
 
+    // The user may grant "Display over other apps" while the app is running,
+    // so re-check whenever the app returns to the foreground.
+    const refreshAssistOverlay = () => {
+      AssistOverlay.canDraw()
+        .then(setAssistOverlayAvailable)
+        .catch(() => setAssistOverlayAvailable(false));
+    };
+    refreshAssistOverlay();
+    const appStateSubscription = AppState.addEventListener("change", nextState => {
+      if (nextState === "active") {
+        refreshAssistOverlay();
+      }
+    });
+    const unsubscribeAssistOverlayDismiss = AssistOverlay.subscribeDismiss(() =>
+      VoiceSession.dismiss()
+    );
+
     return () => {
       clearInterval(displayStateTimer);
       GroupActions.register({});
@@ -720,6 +775,9 @@ export default function Index() {
       VoiceSession.stop();
       unsubscribeTimer();
       TimerState.stop();
+      appStateSubscription.remove();
+      unsubscribeAssistOverlayDismiss();
+      AssistOverlay.hide();
       if (haCommandSub.current != null) {
         HAClient.unsubscribe(haCommandSub.current).catch(() => {});
         haCommandSub.current = null;
@@ -793,6 +851,32 @@ export default function Index() {
       }
     }
   }, [isBackgroundTaskEnabled]);
+
+  // Show the assist card as a native overlay when permission is available.
+  // Otherwise the in-app ListeningOverlay below remains the fallback.
+  useEffect(() => {
+    const shouldShow =
+      indicatorEnabled &&
+      assistOverlayEnabled &&
+      voiceState.listening &&
+      !screensaverActive &&
+      assistOverlayAvailable;
+    if (shouldShow) {
+      AssistOverlay.show(
+        voiceState.wakeWord,
+        voiceState.transcript,
+        voiceState.response,
+      );
+    } else {
+      AssistOverlay.hide();
+    }
+  }, [
+    voiceState,
+    indicatorEnabled,
+    assistOverlayEnabled,
+    screensaverActive,
+    assistOverlayAvailable,
+  ]);
 
   // Android hardware back button: go back through app navigation instead of
   // exiting immediately. Priority: exit screensaver → close quick menu →
@@ -878,6 +962,9 @@ export default function Index() {
             onIndicatorChange={changeIndicator}
             batteryBadgeEnabled={batteryBadgeEnabled}
             onBatteryBadgeChange={changeBatteryBadge}
+            assistOverlayEnabled={assistOverlayEnabled}
+            assistOverlayPermissionGranted={assistOverlayAvailable}
+            onAssistOverlayChange={changeAssistOverlay}
             screensaverSettings={screensaverSettings}
             onScreensaverChange={changeScreensaverSettings}
             managementEnabled={managementEnabled}
@@ -906,7 +993,12 @@ export default function Index() {
         )}
 
         <ListeningOverlay
-          visible={indicatorEnabled && voiceState.listening && !screensaverActive}
+          visible={
+            indicatorEnabled &&
+            voiceState.listening &&
+            !screensaverActive &&
+            (!assistOverlayEnabled || !assistOverlayAvailable)
+          }
           wakeWord={voiceState.wakeWord}
           transcript={voiceState.transcript}
           response={voiceState.response}
