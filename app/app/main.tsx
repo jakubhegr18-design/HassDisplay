@@ -878,6 +878,14 @@ export default function Index() {
     assistOverlayAvailable,
   ]);
 
+  // A wake word must bring the display back from the screensaver. Otherwise
+  // the listening card stays hidden by the !screensaverActive condition above.
+  useEffect(() => {
+    if (voiceState.listening && screensaverActive) {
+      exitScreensaver();
+    }
+  }, [voiceState.listening, screensaverActive]);
+
   // Android hardware back button: go back through app navigation instead of
   // exiting immediately. Priority: exit screensaver → close quick menu →
   // leave settings → otherwise let Android exit the app.
