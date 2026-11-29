@@ -7,6 +7,10 @@ import {
   EVENT_VOICE_RESPONSE,
   EVENT_VOICE_STOPPED,
   EVENT_VOICE_TRANSCRIPT,
+  EVENT_TIMER_CANCELLED,
+  EVENT_TIMER_FINISHED,
+  EVENT_TIMER_STARTED,
+  EVENT_TIMER_UPDATED,
   EVENT_WAKE_DETECTION,
   WYOMING_PORT,
 } from './constants';
@@ -61,8 +65,12 @@ class WyomingPacket {
 
   // Get a property on the packet.
   getProp(prop: string) {
-    return this._data[prop] || undefined;
+    return this._data[prop] ?? undefined;
   }
+
+  // Return a copy of the decoded data object. Unlike getData() this keeps the
+  // original types, which matters for boolean and numeric timer fields.
+  getDataObject = (): {[key: string]: any} => ({...this._data});
 
   // Set the payload and update the payload length.
   setPayload(payload: Uint8Array | null) {
@@ -484,7 +492,18 @@ class ClientHandler {
   private _handleEvent = async (p: WyomingPacket) => {
     let ptype = p.getType();
 
-    if (['audio-chunk', 'ping', 'pong'].indexOf(ptype) == -1) {
+    // Timer events are handled by timerState.ts. The legacy hassmic proto does
+    // not define them, so forwarding would only produce warning spam.
+    const legacyIgnoredTypes = [
+      'audio-chunk',
+      'ping',
+      'pong',
+      'timer-started',
+      'timer-updated',
+      'timer-cancelled',
+      'timer-finished',
+    ];
+    if (legacyIgnoredTypes.indexOf(ptype) == -1) {
       Logger.debug(`Received event [${this._socket?.remotePort}]: ${p}`);
       try {
         CheyenneSocket.sendMessage(
@@ -638,6 +657,26 @@ class ClientHandler {
               this.setMicAudioStreaming(true);
             }, 1000);
           }
+          break;
+
+        case 'timer-started':
+          Logger.info(`Timer started: ${p.getProp('id')}`);
+          DeviceEventEmitter.emit(EVENT_TIMER_STARTED, p.getDataObject());
+          break;
+
+        case 'timer-updated':
+          Logger.info(`Timer updated: ${p.getProp('id')}`);
+          DeviceEventEmitter.emit(EVENT_TIMER_UPDATED, p.getDataObject());
+          break;
+
+        case 'timer-cancelled':
+          Logger.info(`Timer cancelled: ${p.getProp('id')}`);
+          DeviceEventEmitter.emit(EVENT_TIMER_CANCELLED, p.getDataObject());
+          break;
+
+        case 'timer-finished':
+          Logger.info(`Timer finished: ${p.getProp('id')}`);
+          DeviceEventEmitter.emit(EVENT_TIMER_FINISHED, p.getDataObject());
           break;
 
         case 'error':

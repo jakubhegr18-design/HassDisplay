@@ -30,6 +30,11 @@ import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
 import {VoiceSettings} from "./voiceSettings";
+import {
+  TimerState,
+  formatTimerStatus,
+  type TimerSnapshot,
+} from "./timerState";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {STORAGE_KEY_BATTERY_BADGE} from "./constants";
 import {IntegrationState, type DisplayState} from "./integrationState";
@@ -100,6 +105,14 @@ export default function Index() {
   const [chimeEnabled, setChimeEnabled] = useState(true);
   const [indicatorEnabled, setIndicatorEnabled] = useState(true);
   const [batteryBadgeEnabled, setBatteryBadgeEnabled] = useState(true);
+  const [timerSnapshot, setTimerSnapshot] = useState<TimerSnapshot>({
+    active: false,
+    count: 0,
+    primary: null,
+    timers: [],
+    lastEvent: "none",
+    updatedAt: null,
+  });
   const [screensaverSettings, setScreensaverSettings] = useState<
     ScreensaverSettingsType
   >({
@@ -574,6 +587,8 @@ export default function Index() {
 
     VoiceSession.start();
     const unsubscribeVoice = VoiceSession.subscribe(setVoiceState);
+    TimerState.start();
+    const unsubscribeTimer = TimerState.subscribe(setTimerSnapshot);
     Promise.all([
       VoiceSettings.getChime(),
       VoiceSettings.getIndicator(),
@@ -703,6 +718,8 @@ export default function Index() {
       unsubscribeEntities();
       unsubscribeVoice();
       VoiceSession.stop();
+      unsubscribeTimer();
+      TimerState.stop();
       if (haCommandSub.current != null) {
         HAClient.unsubscribe(haCommandSub.current).catch(() => {});
         haCommandSub.current = null;
@@ -722,8 +739,10 @@ export default function Index() {
 
     refreshRegistry();
     IntegrationState.pushState().catch(() => {});
+    TimerState.pushState().catch(() => {});
     const stateTimer = setInterval(() => {
       IntegrationState.pushState().catch(() => {});
+      TimerState.pushState().catch(() => {});
     }, 60000);
 
     HAClient.subscribeHassDisplay(handleIntegrationCommand)
@@ -916,6 +935,7 @@ export default function Index() {
         wyomingConnected={isWyomingConnected}
         cheyenneConnected={isCheyenneConnected}
         batteryStatus={batteryLabel || "unavailable"}
+        timerStatus={formatTimerStatus(timerSnapshot)}
         onToggleBackground={quickToggleBackground}
         onReconnectHa={quickReconnectHa}
         onToggleManagement={quickToggleManagement}
@@ -943,38 +963,43 @@ const styles = StyleSheet.create({
   },
   batteryBadge: {
     position: "absolute",
-    top: 8,
+    top: 10,
     right: 12,
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: "#102030cc",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: "#101a29e6",
+    borderColor: "#2f81f766",
+    borderWidth: 1,
     zIndex: 5,
   },
   batteryBadgeText: {
     fontSize: 12,
-    fontWeight: "600",
-    color: "#ffffff",
+    fontWeight: "700",
+    color: "#eaf3ff",
   },
   edgeHandle: {
     position: "absolute",
-    bottom: 8,
+    bottom: 10,
     alignSelf: "center",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "#e8eef5cc",
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: "#101a29e6",
+    borderColor: "#2f81f766",
+    borderWidth: 1,
   },
   edgeBar: {
-    width: 36,
+    width: 34,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#8899aa",
-    marginBottom: 2,
+    backgroundColor: "#2f81f7",
+    marginBottom: 3,
   },
   edgeText: {
     fontSize: 10,
-    color: "#445566",
+    fontWeight: "600",
+    color: "#b9cbe2",
   },
 });

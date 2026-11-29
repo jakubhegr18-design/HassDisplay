@@ -1,10 +1,10 @@
 // Dashboard page: live Home Assistant entity cards, grouped by category.
 import {
-  Button,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -35,6 +35,37 @@ interface DashboardViewProps {
   onOpenSettings: () => void;
 }
 
+function PillButton({
+  title,
+  onPress,
+  disabled = false,
+  subtle = false,
+  danger = false,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  subtle?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[
+        styles.button,
+        subtle && styles.buttonSubtle,
+        danger && styles.buttonDanger,
+        disabled && styles.buttonDisabled,
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button">
+      <Text style={[styles.buttonText, subtle && styles.buttonTextSubtle]}>
+        {title}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function DashboardView({
   haState,
   entities,
@@ -58,6 +89,7 @@ export default function DashboardView({
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.eyebrow}>HASSDISPLAY</Text>
       <Text style={styles.title}>Dashboard</Text>
       <Text style={styles.hint}>Swipe up with two fingers for the quick menu.</Text>
 
@@ -66,30 +98,32 @@ export default function DashboardView({
           <Text style={styles.status}>
             Connect to Home Assistant to see dashboard cards.
           </Text>
-          <Button title="Open settings" onPress={onOpenSettings} />
+          <PillButton title="Open settings" onPress={onOpenSettings} />
         </View>
       ) : (
         <>
-          <ScrollView horizontal style={styles.tabRow}>
-            {DASHBOARD_TABS.map((tab) => (
+          <ScrollView horizontal style={styles.tabRow} showsHorizontalScrollIndicator={false}>
+            {DASHBOARD_TABS.map(tab => (
               <View key={tab.key} style={styles.tabButton}>
-                <Button
-                  title={tab.label}
+                <TouchableOpacity
+                  style={[styles.tab, view === tab.key && styles.tabActive]}
                   onPress={() => onViewChange(tab.key)}
-                  disabled={view === tab.key}
-                />
+                  disabled={view === tab.key}>
+                  <Text style={[styles.tabText, view === tab.key && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
               </View>
             ))}
           </ScrollView>
 
           {visible.length === 0 ? (
             <Text style={styles.status}>
-              No cards in this view. Add an entity below or load suggested
-              cards.
+              No cards in this view. Add an entity below or load suggested cards.
             </Text>
           ) : (
             <View style={styles.cardGrid}>
-              {visible.map((id) => {
+              {visible.map(id => {
                 const entity = entities[id];
                 if (!entity) {
                   return null;
@@ -107,14 +141,20 @@ export default function DashboardView({
                     </Text>
                     <View style={styles.cardActions}>
                       {isToggleable(entity) ? (
-                        <Button
+                        <PillButton
                           title={entity.state === 'on' ? 'Off' : 'On'}
                           onPress={() => onToggleEntity(entity)}
+                          subtle
                         />
                       ) : (
                         <Text style={styles.cardHint}>read only</Text>
                       )}
-                      <Button title="Remove" onPress={() => onRemove(id)} />
+                      <PillButton
+                        title="Remove"
+                        onPress={() => onRemove(id)}
+                        subtle
+                        danger
+                      />
                     </View>
                   </View>
                 );
@@ -128,17 +168,17 @@ export default function DashboardView({
               value={newEntityId}
               onChangeText={onNewEntityIdChange}
               placeholder="light.kitchen"
-              placeholderTextColor="#888888"
+              placeholderTextColor="#8fa0b6"
               autoCapitalize="none"
               autoCorrect={false}
             />
             <View style={styles.buttonSpacer} />
-            <Button title="Add card" onPress={onAdd} />
+            <PillButton title="Add card" onPress={onAdd} />
           </View>
           <View style={styles.buttonRow}>
-            <Button title="Suggested cards" onPress={onReset} />
+            <PillButton title="Suggested cards" onPress={onReset} subtle />
             <View style={styles.buttonSpacer} />
-            <Button title="Clear" onPress={onClear} />
+            <PillButton title="Clear" onPress={onClear} subtle danger />
           </View>
         </>
       )}
@@ -152,33 +192,64 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 56,
+    backgroundColor: '#f4f7fb',
+  },
+  eyebrow: {
+    color: '#2f81f7',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    color: '#12233b',
+    fontSize: 26,
+    fontWeight: '800',
     marginBottom: 4,
   },
   hint: {
+    color: '#61758d',
     fontSize: 12,
-    color: '#666666',
     marginBottom: 16,
   },
   empty: {
     paddingVertical: 24,
   },
   status: {
+    color: '#5d7087',
+    fontSize: 13,
     marginBottom: 12,
   },
   message: {
     marginVertical: 8,
-    color: '#b00020',
+    color: '#c0392b',
+    fontSize: 13,
   },
   tabRow: {
     flexDirection: 'row',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   tabButton: {
     marginRight: 8,
+  },
+  tab: {
+    backgroundColor: '#ffffff',
+    borderColor: '#d6deea',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  tabActive: {
+    backgroundColor: '#2f81f7',
+    borderColor: '#2f81f7',
+  },
+  tabText: {
+    color: '#40546d',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  tabTextActive: {
+    color: '#ffffff',
   },
   cardGrid: {
     flexDirection: 'row',
@@ -187,29 +258,37 @@ const styles = StyleSheet.create({
   card: {
     width: '48%',
     marginRight: '2%',
-    marginBottom: 8,
-    padding: 10,
-    borderRadius: 8,
-    borderColor: '#b0b0b0',
+    marginBottom: 10,
+    padding: 14,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderColor: '#e3e9f2',
     borderWidth: 1,
+    shadowColor: '#1b3a63',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardCompact: {
     width: '100%',
     marginRight: 0,
   },
   cardName: {
-    fontWeight: '600',
-    marginBottom: 4,
+    color: '#173a5e',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 6,
   },
   cardState: {
-    fontSize: 20,
-    fontWeight: '600',
+    color: '#12233b',
+    fontSize: 22,
+    fontWeight: '800',
     marginBottom: 4,
   },
   cardId: {
     fontSize: 11,
-    color: '#666666',
-    marginBottom: 6,
+    color: '#7f93aa',
+    marginBottom: 10,
   },
   cardActions: {
     flexDirection: 'row',
@@ -218,16 +297,18 @@ const styles = StyleSheet.create({
   },
   cardHint: {
     fontSize: 12,
-    color: '#666666',
+    color: '#8193a8',
   },
   entityInput: {
     flex: 1,
-    borderColor: '#737373',
+    borderColor: '#d6deea',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    color: '#000000',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: '#15263b',
+    fontSize: 14,
   },
   buttonRow: {
     flexDirection: 'row',
@@ -235,6 +316,32 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   buttonSpacer: {
-    width: 12,
+    width: 10,
+  },
+  button: {
+    backgroundColor: '#2f81f7',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonSubtle: {
+    backgroundColor: '#e9f1fc',
+  },
+  buttonDanger: {
+    backgroundColor: '#fdeceb',
+  },
+  buttonDisabled: {
+    backgroundColor: '#e7ebf0',
+    opacity: 0.65,
+  },
+  buttonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  buttonTextSubtle: {
+    color: '#245fa8',
   },
 });

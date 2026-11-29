@@ -2,10 +2,10 @@
 // supported core actions on devices that joined through the primary device.
 import {useCallback, useEffect, useState} from 'react';
 import {
-  Button,
   ScrollView,
   StyleSheet,
   Switch,
+  type SwitchProps,
   Text,
   TextInput,
   TouchableOpacity,
@@ -38,6 +38,43 @@ type Chip = {
   label: string;
   action: () => void;
 };
+
+function GroupButton({
+  title,
+  onPress,
+  disabled = false,
+  subtle = false,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  subtle?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[
+        s.button,
+        subtle && s.buttonSubtle,
+        disabled && s.buttonDisabled,
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button">
+      <Text style={[s.buttonText, subtle && s.buttonTextSubtle]}>{title}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function ModernSwitch(props: SwitchProps) {
+  return (
+    <Switch
+      {...props}
+      trackColor={{false: '#334155', true: '#2f81f7'}}
+      thumbColor={props.value ? '#ffffff' : '#94a3b8'}
+      ios_backgroundColor="#334155"
+    />
+  );
+}
 
 export default function SetupGroupView({
   managementEnabled,
@@ -234,7 +271,7 @@ export default function SetupGroupView({
 
       <View style={s.row}>
         <Text style={s.label}>Enable setup group:</Text>
-        <Switch
+        <ModernSwitch
           onValueChange={toggleEnabled}
           value={enabled}
           disabled={busy}
@@ -242,9 +279,9 @@ export default function SetupGroupView({
       </View>
 
       <View style={s.buttonRow}>
-        <Button title="Create invite" onPress={createInvite} disabled={busy} />
+        <GroupButton title="Create invite" onPress={createInvite} disabled={busy} />
         <View style={s.spacer} />
-        <Button title="Find devices" onPress={scan} disabled={busy} />
+        <GroupButton title="Find devices" onPress={scan} disabled={busy} subtle />
       </View>
       {activeInvite ? (
         <Text style={s.invite}>
@@ -269,7 +306,7 @@ export default function SetupGroupView({
           <Text style={s.discoveredName}>
             {candidate.name} ({candidate.host})
           </Text>
-          <Button
+          <GroupButton
             title="Join"
             disabled={busy}
             onPress={() => join(candidate.url)}
@@ -286,10 +323,11 @@ export default function SetupGroupView({
         autoCorrect={false}
       />
       <View style={s.buttonRow}>
-        <Button
+        <GroupButton
           title="Join by IP"
           disabled={busy || !manualHost.trim()}
           onPress={() => join(manualHost)}
+          subtle
         />
       </View>
       {joined ? (
@@ -297,7 +335,7 @@ export default function SetupGroupView({
           <Text style={s.status}>
             Joined {joined.name || joined.url} ({joined.url})
           </Text>
-          <Button title="Leave group" onPress={leaveGroup} disabled={busy} />
+          <GroupButton title="Leave group" onPress={leaveGroup} disabled={busy} subtle />
         </View>
       ) : null}
 
@@ -388,10 +426,11 @@ export default function SetupGroupView({
                 <Text style={s.memberName}>
                   {member.name} ({member.host})
                 </Text>
-                <Button
+                <GroupButton
                   title="Remove"
                   disabled={busy}
                   onPress={() => removeMember(member)}
+                  subtle
                 />
               </View>
               {statuses[member.id] ? (
@@ -419,78 +458,126 @@ export default function SetupGroupView({
 
 const s = StyleSheet.create({
   section: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e3e9f2',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
     marginVertical: 8,
+    shadowColor: '#1b3a63',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    color: '#173a5e',
+    fontSize: 17,
+    fontWeight: '700',
     marginBottom: 8,
   },
   subTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    color: '#173a5e',
+    fontSize: 15,
+    fontWeight: '700',
     marginTop: 12,
     marginBottom: 6,
   },
   label: {
-    fontSize: 16,
+    color: '#26384f',
+    fontSize: 15,
+    fontWeight: '600',
   },
   status: {
+    color: '#5d7087',
+    fontSize: 13,
     marginBottom: 8,
   },
   message: {
     marginTop: 8,
-    color: '#b00020',
+    color: '#c0392b',
+    fontSize: 13,
   },
   invite: {
     marginVertical: 8,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#1a5e20',
+    color: '#1a7f4b',
   },
   input: {
-    borderColor: '#737373',
+    borderColor: '#d6deea',
     borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    backgroundColor: '#fbfcfe',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginBottom: 8,
-    color: '#000000',
+    color: '#15263b',
+    fontSize: 14,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginVertical: 8,
   },
   buttonRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginVertical: 8,
   },
   spacer: {
-    width: 8,
+    width: 10,
+  },
+  button: {
+    backgroundColor: '#2f81f7',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonSubtle: {
+    backgroundColor: '#e9f1fc',
+  },
+  buttonDisabled: {
+    backgroundColor: '#e7ebf0',
+    opacity: 0.65,
+  },
+  buttonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  buttonTextSubtle: {
+    color: '#245fa8',
   },
   discoveredRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   discoveredName: {
     flexShrink: 1,
     marginRight: 8,
+    color: '#26384f',
+    fontSize: 13,
   },
   joinedBox: {
     marginTop: 8,
-    padding: 8,
-    borderColor: '#737373',
+    padding: 10,
+    backgroundColor: '#f4f8fd',
+    borderColor: '#d6deea',
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 12,
   },
   member: {
-    padding: 8,
+    padding: 12,
     marginBottom: 8,
-    borderColor: '#b0b0b0',
+    backgroundColor: '#fbfcfe',
+    borderColor: '#d6deea',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 12,
   },
   memberHeader: {
     flexDirection: 'row',
@@ -499,23 +586,26 @@ const s = StyleSheet.create({
   },
   memberName: {
     flexShrink: 1,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#173a5e',
     marginRight: 8,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    marginTop: 6,
   },
   chip: {
-    backgroundColor: '#e8eef5',
-    borderRadius: 12,
+    backgroundColor: '#e9f1fc',
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     margin: 3,
   },
   chipText: {
     fontSize: 12,
-    color: '#173a5e',
+    fontWeight: '600',
+    color: '#245fa8',
   },
 });

@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, UnitOfTemperature
+from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -21,6 +21,19 @@ from .const import (
     STATE_CHARGE_LIMIT_MODE,
     STATE_LISTENING,
     STATE_SCREEN_ON,
+    STATE_TIMER_COMMAND_LANGUAGE,
+    STATE_TIMER_COMMAND_TEXT,
+    STATE_TIMER_COUNT,
+    STATE_TIMER_ID,
+    STATE_TIMER_IS_ACTIVE,
+    STATE_TIMER_LAST_EVENT,
+    STATE_TIMER_NAME,
+    STATE_TIMER_SNAPSHOT,
+    STATE_TIMER_START_HOURS,
+    STATE_TIMER_START_MINUTES,
+    STATE_TIMER_START_SECONDS,
+    STATE_TIMER_TOTAL_SECONDS,
+    STATE_TIMER_UPDATED_AT,
     STATE_WAKE_WORD,
 )
 from .coordinator import get_coordinator
@@ -66,6 +79,71 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key=STATE_LISTENING,
         translation_key="listening",
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_COUNT,
+        translation_key="timer_count",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_NAME,
+        translation_key="timer_name",
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_TOTAL_SECONDS,
+        translation_key="timer_total_seconds",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_LAST_EVENT,
+        translation_key="timer_last_event",
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_ID,
+        translation_key="timer_id",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_IS_ACTIVE,
+        translation_key="timer_is_active",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_START_HOURS,
+        translation_key="timer_start_hours",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_START_MINUTES,
+        translation_key="timer_start_minutes",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_START_SECONDS,
+        translation_key="timer_start_seconds",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_COMMAND_TEXT,
+        translation_key="timer_command_text",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_COMMAND_LANGUAGE,
+        translation_key="timer_command_language",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_UPDATED_AT,
+        translation_key="timer_updated_at",
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key=STATE_TIMER_SNAPSHOT,
+        translation_key="timer_snapshot",
+        entity_registry_enabled_default=False,
     ),
 )
 

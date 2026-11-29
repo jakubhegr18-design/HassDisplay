@@ -54,5 +54,21 @@ STATE_WAKE_WORD = "wake_word"
 STATE_LISTENING = "listening"
 STATE_ANNOUNCE_VOLUME = "announce_volume"
 
+# Voice timer events received by the tablet over Wyoming and mirrored back here.
+STATE_TIMER_ACTIVE = "timer_active"
+STATE_TIMER_COUNT = "timer_count"
+STATE_TIMER_ID = "timer_id"
+STATE_TIMER_NAME = "timer_name"
+STATE_TIMER_IS_ACTIVE = "timer_is_active"
+STATE_TIMER_TOTAL_SECONDS = "timer_total_seconds"
+STATE_TIMER_START_HOURS = "timer_start_hours"
+STATE_TIMER_START_MINUTES = "timer_start_minutes"
+STATE_TIMER_START_SECONDS = "timer_start_seconds"
+STATE_TIMER_COMMAND_TEXT = "timer_command_text"
+STATE_TIMER_COMMAND_LANGUAGE = "timer_command_language"
+STATE_TIMER_LAST_EVENT = "timer_last_event"
+STATE_TIMER_UPDATED_AT = "timer_updated_at"
+STATE_TIMER_SNAPSHOT = "timer_snapshot"
+
 CHARGE_LIMIT_MODES = ["native", "plug", "monitor"]
 WAKE_WORDS = ["none", "okay_nabu", "hey_jarvis", "hey_mycroft"]

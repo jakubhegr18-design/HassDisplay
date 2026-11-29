@@ -14,7 +14,7 @@ git push -u origin dev
 - [x] Phase 1: HA WebSocket client, secure token storage, new `hass_display` integration
 - [x] Phase 2: dashboard cards/pages, two-finger quick menu, dedicated Settings page
 - [x] Phase 3: screensaver (clock + photos) and listening indicator (audio feedback is supplied by HA/Wyoming)
-- [ ] Phase 4: Wyoming timer events and integration bridge
+- [x] Phase 4: Wyoming timer events and integration bridge
 - [x] Phase 5: local `micro_wake_word` wake word
 - [ ] Phase 6: battery monitoring and charge-limit adapters
 - [x] Local web management (status + settings, PIN/password, enable/disable)

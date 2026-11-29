@@ -43,7 +43,8 @@
   },
   "entity": {
     "binary_sensor": {
-      "battery_charging": {"name": "Charging"}
+      "battery_charging": {"name": "Charging"},
+      "timer_active": {"name": "Timer active"}
     },
     "sensor": {
       "battery_level": {"name": "Battery level"},
@@ -53,7 +54,20 @@
       "charge_limit_mode": {"name": "Charge limit mode"},
       "screen_on": {"name": "Screen on"},
       "wake_word": {"name": "Wake word"},
-      "listening": {"name": "Listening"}
+      "listening": {"name": "Listening"},
+      "timer_count": {"name": "Active timers"},
+      "timer_name": {"name": "Timer name"},
+      "timer_total_seconds": {"name": "Timer seconds remaining"},
+      "timer_last_event": {"name": "Last timer event"},
+      "timer_id": {"name": "Timer ID"},
+      "timer_is_active": {"name": "Timer running (raw)"},
+      "timer_start_hours": {"name": "Timer requested hours"},
+      "timer_start_minutes": {"name": "Timer requested minutes"},
+      "timer_start_seconds": {"name": "Timer requested seconds"},
+      "timer_command_text": {"name": "Timer command text"},
+      "timer_command_language": {"name": "Timer command language"},
+      "timer_updated_at": {"name": "Timer updated at"},
+      "timer_snapshot": {"name": "Timer snapshot"}
     },
     "number": {
       "charge_limit_percent": {"name": "Charge limit percent"},

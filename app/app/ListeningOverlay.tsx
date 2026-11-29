@@ -48,29 +48,41 @@ export default function ListeningOverlay({
     <TouchableOpacity
       style={[styles.wrapper, {width}]}
       onPress={onDismiss}
+      activeOpacity={0.95}
       accessibilityLabel="Dismiss listening indicator">
-      <View style={styles.pill}>
-        <View style={styles.row}>
-          <View style={[styles.dot, (hasTranscript || hasResponse) && styles.dotDone]} />
-          <Text style={styles.text}>
-            {hasResponse ? 'Assistant' : hasTranscript ? 'You said' : 'Listening…'}
-          </Text>
-          {!hasTranscript && !hasResponse && wakeWord && wakeWord !== 'none' ? (
-            <Text style={styles.wakeWord}>{wakeWord}</Text>
-          ) : null}
+      <View style={styles.card}>
+        <View style={styles.headerRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>HD</Text>
+          </View>
+          <View style={styles.headerText}>
+            <View style={styles.titleRow}>
+              <View style={[styles.dot, (hasTranscript || hasResponse) && styles.dotDone]} />
+              <Text style={styles.title}>
+                {hasResponse ? 'Assistant' : hasTranscript ? 'You said' : 'Listening…'}
+              </Text>
+            </View>
+            {!hasTranscript && !hasResponse && wakeWord && wakeWord !== 'none' ? (
+              <Text style={styles.wakeWord}>{wakeWord}</Text>
+            ) : null}
+          </View>
         </View>
+
         {hasTranscript ? (
           <View style={styles.block}>
-            <Text style={styles.label}>You said</Text>
+            <Text style={styles.label}>YOU SAID</Text>
             <Text style={styles.transcript}>{transcript}</Text>
           </View>
         ) : null}
+
         {hasResponse ? (
           <View style={styles.block}>
-            <Text style={styles.label}>Assistant</Text>
+            <Text style={styles.label}>ASSISTANT</Text>
             <Text style={styles.response}>{response}</Text>
           </View>
         ) : null}
+
+        <Text style={styles.hint}>Tap to dismiss</Text>
       </View>
     </TouchableOpacity>
   );
@@ -79,19 +91,47 @@ export default function ListeningOverlay({
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
-    top: 48,
+    top: 52,
     left: 0,
     alignItems: 'center',
     zIndex: 20,
   },
-  pill: {
-    maxWidth: '88%',
-    backgroundColor: '#10243ddd',
+  card: {
+    maxWidth: '90%',
+    minWidth: '58%',
+    backgroundColor: '#0f2135f2',
+    borderColor: '#2b4a6b',
+    borderWidth: 1,
     borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    shadowColor: '#000000',
+    shadowOpacity: 0.32,
+    shadowRadius: 16,
+    elevation: 12,
   },
-  row: {
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#2f81f7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  avatarText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  headerText: {
+    flex: 1,
+  },
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -105,31 +145,42 @@ const styles = StyleSheet.create({
   dotDone: {
     backgroundColor: '#4fc3f7',
   },
-  text: {
+  title: {
     color: '#ffffff',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   wakeWord: {
     color: '#9fc7e8',
-    fontSize: 12,
-    marginLeft: 8,
+    fontSize: 11,
+    marginTop: 2,
   },
   block: {
-    marginTop: 8,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#29425f',
   },
   label: {
-    color: '#9fc7e8',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 2,
+    color: '#78a8d8',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 4,
   },
   transcript: {
     color: '#ffffff',
     fontSize: 16,
+    fontWeight: '600',
   },
   response: {
     color: '#d7ecff',
     fontSize: 15,
+  },
+  hint: {
+    color: '#66809e',
+    fontSize: 10,
+    marginTop: 10,
+    textAlign: 'right',
   },
 });

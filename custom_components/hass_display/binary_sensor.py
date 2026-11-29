@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import STATE_BATTERY_CHARGING
+from .const import STATE_BATTERY_CHARGING, STATE_TIMER_ACTIVE
 from .coordinator import get_coordinator
 from .entity import HassDisplayEntity
 
@@ -20,6 +20,10 @@ BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
         key=STATE_BATTERY_CHARGING,
         translation_key="battery_charging",
         device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
+    ),
+    BinarySensorEntityDescription(
+        key=STATE_TIMER_ACTIVE,
+        translation_key="timer_active",
     ),
 )
 

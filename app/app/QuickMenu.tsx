@@ -23,6 +23,7 @@ interface QuickMenuProps {
   wyomingConnected: boolean;
   cheyenneConnected: boolean;
   batteryStatus: string;
+  timerStatus: string;
   onToggleBackground: () => void;
   onReconnectHa: () => void;
   onToggleManagement: () => void;
@@ -30,25 +31,56 @@ interface QuickMenuProps {
   onStartScreensaver: () => void;
 }
 
+function StatusChip({
+  label,
+  value,
+  good,
+}: {
+  label: string;
+  value: string;
+  good?: boolean;
+}) {
+  return (
+    <View style={styles.chip}>
+      <Text style={styles.chipLabel}>{label}</Text>
+      <Text style={[styles.chipValue, good === false && styles.chipValueBad]}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 function ActionButton({
   title,
   subtitle,
   onPress,
   disabled = false,
+  primary = false,
 }: {
   title: string;
   subtitle?: string;
   onPress: () => void;
   disabled?: boolean;
+  primary?: boolean;
 }) {
   return (
     <TouchableOpacity
-      style={[styles.action, disabled && styles.actionDisabled]}
+      style={[
+        styles.action,
+        primary && styles.actionPrimary,
+        disabled && styles.actionDisabled,
+      ]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button">
-      <Text style={styles.actionTitle}>{title}</Text>
-      {subtitle ? <Text style={styles.actionSubtitle}>{subtitle}</Text> : null}
+      <Text style={[styles.actionTitle, primary && styles.actionTitlePrimary]}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={[styles.actionSubtitle, primary && styles.actionSubtitlePrimary]}>
+          {subtitle}
+        </Text>
+      ) : null}
     </TouchableOpacity>
   );
 }
@@ -66,18 +98,14 @@ export default function QuickMenu({
   wyomingConnected,
   cheyenneConnected,
   batteryStatus,
+  timerStatus,
   onToggleBackground,
   onReconnectHa,
   onToggleManagement,
   onRefreshDashboard,
   onStartScreensaver,
 }: QuickMenuProps) {
-  const connectionLine = `HA: ${haState}   Service: ${
-    TaskState[backgroundState] ?? 'unknown'
-  }`;
-  const satelliteLine = `Wyoming: ${wyomingConnected ? 'yes' : 'no'}   Legacy: ${
-    cheyenneConnected ? 'yes' : 'no'
-  }`;
+  const serviceState = TaskState[backgroundState] ?? 'unknown';
 
   return (
     <Modal
@@ -93,33 +121,61 @@ export default function QuickMenu({
           accessibilityLabel="Close quick menu"
         />
         <View style={styles.sheet}>
+          <View style={styles.handle} />
+
           <View style={styles.header}>
-            <View style={styles.handle} />
+            <Text style={styles.eyebrow}>HASSDISPLAY</Text>
             <Text style={styles.title}>Quick menu</Text>
-            <Text style={styles.status}>{connectionLine}</Text>
-            <Text style={styles.status}>{satelliteLine}</Text>
-            <Text style={styles.status}>Battery: {batteryStatus}</Text>
+          </View>
+
+          <View style={styles.chipRow}>
+            <StatusChip label="HA" value={haState} good={haState === 'connected'} />
+            <StatusChip label="Service" value={serviceState} good={serviceState === 'RUNNING'} />
+            <StatusChip label="Wyoming" value={wyomingConnected ? 'online' : 'waiting'} good={wyomingConnected} />
+            <StatusChip label="Legacy" value={cheyenneConnected ? 'online' : 'waiting'} good={cheyenneConnected} />
+          </View>
+
+          <View style={styles.statusPanel}>
+            <View style={styles.statusRow}>
+              <Text style={styles.statusLabel}>Battery</Text>
+              <Text style={styles.statusValue}>{batteryStatus}</Text>
+            </View>
+            <View style={styles.statusRow}>
+              <Text style={styles.statusLabel}>Timer</Text>
+              <Text style={styles.statusValue}>{timerStatus || 'none'}</Text>
+            </View>
             {managementEnabled && managementUrl ? (
-              <Text style={styles.status}>{managementUrl}</Text>
+              <View style={styles.statusRow}>
+                <Text style={styles.statusLabel}>Management</Text>
+                <Text style={[styles.statusValue, styles.statusValueSmall]}>
+                  {managementUrl}
+                </Text>
+              </View>
             ) : null}
           </View>
 
-          <ScrollView style={styles.actions}>
+          <ScrollView style={styles.actions} showsVerticalScrollIndicator={false}>
             <ActionButton
+              primary
               title={`Background service: ${backgroundEnabled ? 'ON' : 'OFF'}`}
-              subtitle={TaskState[backgroundState] ?? 'unknown'}
+              subtitle={serviceState}
               onPress={onToggleBackground}
             />
-            <ActionButton title="Reconnect Home Assistant" onPress={onReconnectHa} />
+            <ActionButton
+              title="Reconnect Home Assistant"
+              subtitle="Reopen the WebSocket connection"
+              onPress={onReconnectHa}
+            />
             <ActionButton
               title={`Web management: ${managementEnabled ? 'ON' : 'OFF'}`}
               subtitle={
-                !hasManagementPin ? 'Set a PIN in Settings first' : undefined
+                !hasManagementPin ? 'Set a PIN in Settings first' : managementUrl || undefined
               }
               onPress={onToggleManagement}
             />
             <ActionButton
               title="Refresh dashboard names"
+              subtitle="Reload entity names from Home Assistant"
               onPress={onRefreshDashboard}
             />
             <ActionButton
@@ -147,7 +203,7 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: '#00000066',
+    backgroundColor: '#050b14aa',
   },
   backdropTouch: {
     position: 'absolute',
@@ -157,66 +213,146 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
-    height: '85%',
-  },
-  header: {
-    flexShrink: 0,
-  },
-  footer: {
-    flexShrink: 0,
+    backgroundColor: '#101a29',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 16,
+    height: '86%',
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    elevation: 16,
   },
   handle: {
     alignSelf: 'center',
-    width: 48,
+    width: 44,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#b0b0b0',
+    backgroundColor: '#3b4a60',
+    marginBottom: 14,
+  },
+  header: {
     marginBottom: 12,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 8,
+  eyebrow: {
+    color: '#5ea8ff',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    marginBottom: 2,
   },
-  status: {
+  title: {
+    color: '#f4f8ff',
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 12,
+  },
+  chip: {
+    backgroundColor: '#17263a',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginRight: 8,
+    marginBottom: 8,
+    minWidth: 88,
+  },
+  chipLabel: {
+    color: '#7f95b2',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  chipValue: {
+    color: '#dcecff',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  chipValueBad: {
+    color: '#ffb4a8',
+  },
+  statusPanel: {
+    backgroundColor: '#0b1421',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  statusLabel: {
+    color: '#7f95b2',
     fontSize: 12,
-    color: '#555555',
-    marginBottom: 6,
+  },
+  statusValue: {
+    color: '#e8f2ff',
+    fontSize: 13,
+    fontWeight: '600',
+    maxWidth: '72%',
+    textAlign: 'right',
+  },
+  statusValueSmall: {
+    fontSize: 11,
   },
   actions: {
     flex: 1,
-    marginTop: 8,
-  },
-  action: {
-    backgroundColor: '#eef4fb',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-  },
-  actionDisabled: {
-    backgroundColor: '#eeeeee',
-    opacity: 0.7,
-  },
-  actionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#173a5e',
-  },
-  actionSubtitle: {
-    fontSize: 12,
-    color: '#666666',
     marginTop: 2,
   },
-  settings: {
-    backgroundColor: '#2f81f7',
-    borderRadius: 10,
-    padding: 14,
-    alignItems: 'center',
+  action: {
+    backgroundColor: '#17263a',
+    borderColor: '#25374f',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 9,
+  },
+  actionPrimary: {
+    backgroundColor: '#1b5fb8',
+    borderColor: '#2f81f7',
+  },
+  actionDisabled: {
+    backgroundColor: '#141c27',
+    borderColor: '#202b39',
+    opacity: 0.65,
+  },
+  actionTitle: {
+    color: '#eaf3ff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  actionTitlePrimary: {
+    color: '#ffffff',
+  },
+  actionSubtitle: {
+    color: '#8da3bf',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  actionSubtitlePrimary: {
+    color: '#cfe3ff',
+  },
+  footer: {
+    flexDirection: 'row',
     marginTop: 8,
+  },
+  settings: {
+    flex: 1,
+    backgroundColor: '#2f81f7',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginRight: 8,
   },
   settingsText: {
     color: '#ffffff',
@@ -224,10 +360,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   close: {
-    padding: 12,
+    backgroundColor: '#1a293c',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
     alignItems: 'center',
   },
   closeText: {
-    color: '#666666',
+    color: '#b9cbe2',
+    fontWeight: '600',
   },
 });

@@ -1,9 +1,9 @@
 // Settings page: HA connection, web management, background service, status.
 import {
-  Button,
   ScrollView,
   StyleSheet,
   Switch,
+  type SwitchProps,
   Text,
   TextInput,
   TouchableOpacity,
@@ -78,6 +78,45 @@ interface SettingsViewProps {
   onOpenAppDetails: () => void;
 }
 
+function PillButton({
+  title,
+  onPress,
+  disabled = false,
+  subtle = false,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  subtle?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[
+        styles.button,
+        subtle && styles.buttonSubtle,
+        disabled && styles.buttonDisabled,
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button">
+      <Text style={[styles.buttonText, subtle && styles.buttonTextSubtle]}>
+        {title}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function ModernSwitch(props: SwitchProps) {
+  return (
+    <Switch
+      {...props}
+      trackColor={{false: '#334155', true: '#2f81f7'}}
+      thumbColor={props.value ? '#ffffff' : '#94a3b8'}
+      ios_backgroundColor="#334155"
+    />
+  );
+}
+
 export default function SettingsView({
   hasAudioPermission,
   hasNotificationPermission,
@@ -138,12 +177,12 @@ export default function SettingsView({
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Text style={styles.title}>Settings</Text>
-        <Button title="Done" onPress={onBack} />
+        <PillButton title="Done" onPress={onBack} subtle />
       </View>
 
       {hasAudioPermission ? null : (
         <View style={styles.buttonRow}>
-          <Button title="Get Permissions" onPress={onRequestPermissions} />
+          <PillButton title="Get permissions" onPress={onRequestPermissions} />
         </View>
       )}
 
@@ -171,12 +210,13 @@ export default function SettingsView({
         />
         {haMessage ? <Text style={styles.message}>{haMessage}</Text> : null}
         <View style={styles.buttonRow}>
-          <Button title="Save & connect" onPress={onSaveHa} />
+          <PillButton title="Save & connect" onPress={onSaveHa} />
           <View style={styles.buttonSpacer} />
-          <Button
+          <PillButton
             title="Test"
             onPress={onTestHa}
             disabled={!haUrl || !haToken}
+            subtle
           />
         </View>
       </View>
@@ -283,15 +323,15 @@ export default function SettingsView({
         ) : null}
         <View style={styles.row}>
           <Text style={styles.label}>Play activation sound:</Text>
-          <Switch onValueChange={onChimeChange} value={chimeEnabled} />
+          <ModernSwitch onValueChange={onChimeChange} value={chimeEnabled} />
         </View>
         <View style={styles.row}>
           <Text style={styles.label}>Show listening indicator:</Text>
-          <Switch onValueChange={onIndicatorChange} value={indicatorEnabled} />
+          <ModernSwitch onValueChange={onIndicatorChange} value={indicatorEnabled} />
         </View>
         <View style={styles.row}>
           <Text style={styles.label}>Show battery percentage:</Text>
-          <Switch
+          <ModernSwitch
             onValueChange={onBatteryBadgeChange}
             value={batteryBadgeEnabled}
           />
@@ -304,7 +344,7 @@ export default function SettingsView({
         <Text style={styles.sectionTitle}>Clock &amp; screensaver</Text>
         <View style={styles.row}>
           <Text style={styles.label}>Enable screensaver:</Text>
-          <Switch
+          <ModernSwitch
             onValueChange={enabled => onScreensaverChange({enabled})}
             value={screensaverSettings.enabled}
           />
@@ -387,7 +427,7 @@ export default function SettingsView({
         </Text>
         <View style={styles.row}>
           <Text style={styles.label}>Enable web management:</Text>
-          <Switch
+          <ModernSwitch
             onValueChange={onToggleManagement}
             value={managementEnabled}
           />
@@ -407,9 +447,10 @@ export default function SettingsView({
           autoCorrect={false}
         />
         <View style={styles.buttonRow}>
-          <Button
+          <PillButton
             title={hasManagementPin ? 'Change PIN' : 'Set PIN'}
             onPress={onSavePin}
+            subtle
           />
         </View>
         {managementEnabled ? (
@@ -446,7 +487,7 @@ export default function SettingsView({
             : 'Allow background activity so the satellite keeps running.'}
         </Text>
         <View style={styles.buttonRow}>
-          <Button
+          <PillButton
             title={
               ignoringBattery
                 ? 'Battery: unrestricted'
@@ -454,12 +495,13 @@ export default function SettingsView({
             }
             onPress={onOpenBatterySettings}
             disabled={ignoringBattery}
+            subtle
           />
         </View>
         <View style={styles.buttonRow}>
-          <Button title={autostartLabel} onPress={onOpenVendorAutostart} />
+          <PillButton title={autostartLabel} onPress={onOpenVendorAutostart} subtle />
           <View style={styles.buttonSpacer} />
-          <Button title="App details" onPress={onOpenAppDetails} />
+          <PillButton title="App details" onPress={onOpenAppDetails} subtle />
         </View>
         {deviceMessage ? <Text style={styles.message}>{deviceMessage}</Text> : null}
       </View>
@@ -468,7 +510,7 @@ export default function SettingsView({
 
       <View style={styles.row}>
         <Text style={styles.label}>Enable running in background:</Text>
-        <Switch
+        <ModernSwitch
           onValueChange={onToggleBackground}
           value={isBackgroundTaskEnabled}
           disabled={!hasAudioPermission}
@@ -523,51 +565,73 @@ function StatusLine({
 const styles = StyleSheet.create({
   content: {
     padding: 16,
+    paddingBottom: 40,
+    backgroundColor: '#f4f7fb',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    color: '#12233b',
+    fontSize: 26,
+    fontWeight: '800',
   },
   section: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e3e9f2',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
     marginVertical: 8,
+    shadowColor: '#1b3a63',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    color: '#173a5e',
+    fontSize: 17,
+    fontWeight: '700',
     marginBottom: 8,
   },
   label: {
-    fontSize: 16,
+    color: '#26384f',
+    fontSize: 15,
+    fontWeight: '600',
   },
   status: {
+    color: '#5d7087',
+    fontSize: 13,
     marginBottom: 8,
   },
   statusLine: {
+    color: '#52667f',
+    fontSize: 13,
     marginVertical: 2,
   },
   message: {
     marginVertical: 8,
-    color: '#b00020',
+    color: '#c0392b',
+    fontSize: 13,
   },
   input: {
-    borderColor: '#737373',
+    borderColor: '#d6deea',
     borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    backgroundColor: '#fbfcfe',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginBottom: 8,
-    color: '#000000',
+    color: '#15263b',
+    fontSize: 14,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     marginVertical: 8,
   },
   buttonRow: {
@@ -576,35 +640,62 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   buttonSpacer: {
-    width: 12,
+    width: 10,
+  },
+  button: {
+    backgroundColor: '#2f81f7',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonSubtle: {
+    backgroundColor: '#e9f1fc',
+  },
+  buttonDisabled: {
+    backgroundColor: '#e7ebf0',
+    opacity: 0.65,
+  },
+  buttonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  buttonTextSubtle: {
+    color: '#245fa8',
   },
   modeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     marginVertical: 8,
   },
   modeButton: {
-    flex: 1,
-    borderColor: '#737373',
+    flexGrow: 1,
+    flexBasis: 90,
+    borderColor: '#d6deea',
+    backgroundColor: '#fbfcfe',
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 10,
     paddingVertical: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
     marginRight: 8,
+    marginBottom: 8,
   },
   modeButtonActive: {
-    backgroundColor: '#03a9f4',
-    borderColor: '#03a9f4',
+    backgroundColor: '#2f81f7',
+    borderColor: '#2f81f7',
   },
   modeButtonText: {
-    color: '#000000',
-    fontWeight: '600',
+    color: '#40546d',
+    fontWeight: '700',
+    fontSize: 13,
   },
   modeButtonTextActive: {
     color: '#ffffff',
   },
   separator: {
-    marginVertical: 8,
-    borderBottomColor: '#737373',
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    height: 4,
   },
 });

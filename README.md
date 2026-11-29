@@ -22,8 +22,9 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **On-device `micro_wake_word` detection** with bundled `Okay Nabu`, `Hey Jarvis`, and `Hey Mycroft` models. Detections are forwarded to HA over Wyoming and the tablet plays a short local activation sound when the phrase is recognised. A **Home Assistant** wake source is also available as a fallback.
 - **Clock and photo screensaver** using a device gallery/folder, started manually from the quick menu or automatically after idle.
 - **Compact card mode** as a lightweight fallback, with category tabs, suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
-- **Two-finger swipe up from the bottom** opens a quick menu with actions, status, live battery/charging state, and a dedicated **Settings** page. A small battery badge on the dashboard also shows the charge level and charging state.
-- **New `hass_display` integration** with a config flow, sensors, a charging binary sensor, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
+- **Two-finger swipe up from the bottom** opens a modern quick menu with actions, status, live battery/charging state, the active voice timer, and a dedicated **Settings** page. A small battery badge on the dashboard also shows the charge level and charging state.
+- **Wyoming timer events** from Home Assistant are tracked on the tablet and mirrored into `hass_display` as timer entities. The quick menu shows the active timer and time remaining.
+- **New `hass_display` integration** with a config flow, sensors, binary sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
 - **Setup group**: one primary device can invite other HassDisplay devices and view status or run core actions (screensaver, dashboard, volume, wake source, HA reconnect, background service) over the LAN. Devices are found by zeroconf or manual IP; invites are short-lived and never expose the management PIN.
@@ -33,7 +34,6 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
-- Wyoming timer handling
 - Broader battery-care modes without root
 
 ---
@@ -79,6 +79,26 @@ The ported detection code and bundled models are attributed in [NOTICE.md](NOTIC
 
 ---
 
+## Voice timers
+
+Home Assistant sends Wyoming `timer-started`, `timer-updated`, `timer-cancelled`,
+and `timer-finished` events to the satellite. HassDisplay tracks those events,
+shows the active timer in the quick menu, and mirrors the state into the
+`hass_display` integration:
+
+- `binary_sensor.timer_active`
+- `sensor.active_timers`
+- `sensor.timer_name`
+- `sensor.timer_seconds_remaining`
+- `sensor.last_timer_event`
+
+Verbose entities such as timer ID, requested hours/minutes/seconds, command
+text/language, update time, and a JSON snapshot are available but disabled by
+default. Home Assistant remains the timer owner — the tablet does not cancel or
+reschedule timers itself.
+
+---
+
 ## Quick menu and settings
 
 The app opens on the **Dashboard** by default. Swipe up with **two fingers from the bottom edge** to open the quick menu; a small handle at the bottom center also opens it with a tap, in case the gesture needs tuning on your tablet.
@@ -90,7 +110,8 @@ The quick menu has:
 - **Web management** On/Off (if no PIN is set, it takes you to Settings)
 - **Refresh dashboard names** (reload the HA entity registry)
 - **Start screensaver**
-- Compact status lines (HA, service, Wyoming, legacy, and battery level with charging state)
+- Compact status chips (HA, service, Wyoming, legacy)
+- Status panel with battery level/charging state, active timer, and management URL
 - **Settings** — opens the dedicated settings page
 
 The **Settings** page holds the HA connection (URL + long-lived token), dashboard style (Home Assistant UI or Compact cards), wake word source/model, screensaver, web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
