@@ -84,6 +84,27 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+
+        // On-device micro_wake_word uses the native TFLite Micro frontend.
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+                abiFilters "arm64-v8a", "armeabi-v7a"
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path file("src/main/jni/CMakeLists.txt")
+            version "3.22.1"
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            // React Native's New Architecture loads libappmodules.so by name;
+            // extracting native libraries keeps SoLoader from missing it.
+            useLegacyPackaging true
+        }
     }
     signingConfigs {
         debug {
@@ -125,4 +146,7 @@ dependencies {
     implementation "androidx.media3:media3-ui:1.4.1"
     implementation "com.google.protobuf:protobuf-javalite:4.29.3"
     implementation "androidx.security:security-crypto:1.1.0-alpha06"
+
+    // On-device micro_wake_word inference.
+    implementation "org.tensorflow:tensorflow-lite:2.16.1"
 }

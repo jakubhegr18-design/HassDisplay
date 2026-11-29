@@ -1,6 +1,6 @@
 // Settings and photo source for the clock/photo screensaver.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {NativeModules} from 'react-native';
+import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
 import {
   STORAGE_KEY_SCREENSAVER_ENABLED,
   STORAGE_KEY_SCREENSAVER_FOLDER,
@@ -12,6 +12,8 @@ import {HMLogger} from './logger';
 
 const Logger = new HMLogger('screensaver.ts');
 const {GalleryModule} = NativeModules;
+
+const ANDROID_VERSION: number = +Platform.Version;
 
 export type PhotoSource = 'gallery' | 'folder' | 'none';
 
@@ -30,6 +32,30 @@ const DEFAULTS: ScreensaverSettings = {
   folder: '',
   slideSeconds: 12,
 };
+
+async function requestGalleryPermission(): Promise<boolean> {
+  if (ANDROID_VERSION < 33) {
+    // Pre-Android 13: READ_EXTERNAL_STORAGE is declared in the manifest;
+    // on older versions it's granted at install time.
+    return true;
+  }
+  try {
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES,
+      {
+        title: 'Gallery access',
+        message: 'HassDisplay needs access to your photos for the screensaver slideshow.',
+        buttonNeutral: 'Ask Me Later',
+        buttonNegative: 'Cancel',
+        buttonPositive: 'OK',
+      },
+    );
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  } catch (e) {
+    Logger.error(`Gallery permission request failed: ${e}`);
+    return false;
+  }
+}
 
 function num(value: string | null, fallback: number): number {
   const parsed = Number(value);
@@ -110,6 +136,11 @@ class ScreensaverSettings_ {
   getPhotos = async (): Promise<string[]> => {
     await this.waitForReady();
     if (this.values.source === 'none' || !GalleryModule) {
+      return [];
+    }
+    const hasPermission = await requestGalleryPermission();
+    if (!hasPermission) {
+      Logger.warning('Gallery permission not granted; screensaver will show clock only');
       return [];
     }
     try {

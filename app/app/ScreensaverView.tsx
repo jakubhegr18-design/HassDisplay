@@ -34,6 +34,7 @@ export default function ScreensaverView({
   const {width, height} = useWindowDimensions();
   const [now, setNow] = useState(new Date());
   const [index, setIndex] = useState(0);
+  const [photoError, setPhotoError] = useState(false);
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
@@ -43,16 +44,16 @@ export default function ScreensaverView({
   }, []);
 
   useEffect(() => {
-    if (photosRef.current.length < 2) {
+    if (photosRef.current.length < 2 || photoError) {
       return;
     }
     const timer = setInterval(() => {
       setIndex(current => (current + 1) % photosRef.current.length);
     }, Math.max(3, slideSeconds) * 1000);
     return () => clearInterval(timer);
-  }, [slideSeconds, photos.length]);
+  }, [slideSeconds, photos.length, photoError]);
 
-  const photo = photos.length > 0 ? photos[index % photos.length] : null;
+  const photo = photos.length > 0 && !photoError ? photos[index % photos.length] : null;
 
   return (
     <TouchableWithoutFeedback onPress={onExit}>
@@ -63,12 +64,16 @@ export default function ScreensaverView({
             source={{uri: photo}}
             style={styles.photo}
             resizeMode="cover"
+            onError={() => setPhotoError(true)}
           />
         ) : null}
-        <View style={styles.scrim} />
+        <View style={[styles.scrim, photoError && styles.scrimFull]} />
         <View style={styles.clock}>
           <Text style={styles.time}>{TIME_FORMAT.format(now)}</Text>
           <Text style={styles.date}>{DATE_FORMAT.format(now)}</Text>
+          {photoError ? (
+            <Text style={styles.hint}>No photos available — clock only</Text>
+          ) : null}
           <Text style={styles.hint}>Tap to return</Text>
         </View>
       </View>
@@ -96,31 +101,39 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#00000055',
+    backgroundColor: '#00000088',
+  },
+  scrimFull: {
+    backgroundColor: '#000000cc',
   },
   clock: {
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 32,
+    zIndex: 1,
   },
   time: {
     color: '#ffffff',
-    fontSize: 96,
+    fontSize: 110,
     fontWeight: '200',
     letterSpacing: 2,
-    textShadowColor: '#000000aa',
-    textShadowRadius: 12,
+    textShadowColor: '#000000cc',
+    textShadowRadius: 16,
+    textShadowOffset: {width: 0, height: 2},
   },
   date: {
     color: '#f2f2f2',
-    fontSize: 26,
-    marginTop: 4,
-    textShadowColor: '#000000aa',
-    textShadowRadius: 8,
+    fontSize: 30,
+    marginTop: 6,
+    textShadowColor: '#000000cc',
+    textShadowRadius: 12,
+    textShadowOffset: {width: 0, height: 2},
   },
   hint: {
     color: '#cccccc',
-    fontSize: 13,
-    marginTop: 40,
-    opacity: 0.7,
+    fontSize: 14,
+    marginTop: 44,
+    opacity: 0.8,
+    textShadowColor: '#000000cc',
+    textShadowRadius: 6,
   },
 });

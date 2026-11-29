@@ -1,4 +1,4 @@
-// Persisted preferences for the wake-word chime and listening indicator.
+// Persisted preferences for the activation sound and listening indicator.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   STORAGE_KEY_VOICE_CHIME,
@@ -43,7 +43,7 @@ class VoiceSettings_ {
     try {
       await AsyncStorage.setItem(STORAGE_KEY_VOICE_CHIME, String(enabled));
     } catch (e) {
-      Logger.error(`Unable to save chime setting: ${e}`);
+      Logger.error(`Unable to save activation sound setting: ${e}`);
     }
   };
 

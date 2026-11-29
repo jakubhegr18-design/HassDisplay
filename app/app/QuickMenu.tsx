@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 16,
-    maxHeight: '85%',
+    height: '85%',
   },
   header: {
     flexShrink: 0,
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   actions: {
-    flexShrink: 1,
+    flex: 1,
     marginTop: 8,
   },
   action: {

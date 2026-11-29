@@ -1,10 +1,7 @@
-// Bridges HA's Wyoming wake-word events to an audible chime, a visible
-// listening indicator, and hass_display sensor state.
-//
-// The wake word itself is detected by Home Assistant's micro_wake_word
-// pipeline (wake: [] is advertised by the satellite, so HA runs detection
-// server-side). This module reacts to the `detection` and `voice-stopped`
-// events that HA sends back over Wyoming.
+// Bridges wake-word detections to a local activation sound, a visible
+// listening indicator, and hass_display sensor state. Home Assistant starts
+// the pipeline at ASR when the tablet detects the phrase, so it never runs its
+// own wake stage and cannot supply an activation sound for this path.
 import {DeviceEventEmitter, EmitterSubscription} from 'react-native';
 import {
   EVENT_VOICE_STOPPED,
@@ -24,23 +21,28 @@ export interface VoiceState {
 
 type VoiceListener = (state: VoiceState) => void;
 
-/** Build a short two-tone chime as 16-bit little-endian PCM. */
+// A single spoken phrase can produce more than one model detection.
+const DETECTION_DEBOUNCE_MS = 1500;
+
+/** Build a short two-tone activation sound as 16-bit little-endian PCM. */
 function makeChime(): Uint8Array {
   const rate = 16000;
   const duration = 0.18;
   const count = Math.floor(rate * duration);
   const data = new Uint8Array(count * 2);
+  const view = new DataView(data.buffer);
   const tones = [880, 1320];
+  const half = duration / 2;
   for (let i = 0; i < count; i++) {
     const t = i / rate;
-    const tone = tones[t < duration / 2 ? 0 : 1];
-    const localTime = t < duration / 2 ? t : t - duration / 2;
+    const firstHalf = t < half;
+    const tone = tones[firstHalf ? 0 : 1];
+    const localTime = firstHalf ? t : t - half;
     // Fade in/out to avoid clicks at the tone boundaries.
-    const envelope = Math.min(1, localTime / 0.01, (0.09 - localTime) / 0.01);
+    const envelope = Math.min(1, localTime / 0.01, (half - localTime) / 0.01);
     const sample = Math.round(
       Math.sin(2 * Math.PI * tone * t) * 9000 * Math.max(0, envelope),
     );
-    const view = new DataView(data.buffer);
     view.setInt16(i * 2, sample, true);
   }
   return data;
@@ -53,6 +55,7 @@ class VoiceSession_ {
   private listeners = new Set<VoiceListener>();
   private subscriptions: EmitterSubscription[] = [];
   private chimeStream: number | null = null;
+  private lastDetectionAt = 0;
   private started = false;
 
   start = (): void => {
@@ -104,16 +107,11 @@ class VoiceSession_ {
     );
   };
 
-  private onDetection = async (data: any): Promise<void> => {
-    const name = typeof data?.name === 'string' ? data.name : 'micro_wake_word';
-    this.state = {listening: true, wakeWord: name};
-    this.notify();
-    this.pushState();
-    Logger.info(`Wake word detected: ${name}`);
-
+  private playChime = async (): Promise<void> => {
     if (!(await VoiceSettings.getChime())) {
       return;
     }
+    Logger.info('Playing activation sound');
     try {
       if (this.chimeStream != null) {
         await PCMPlayer.stopAudioStream(this.chimeStream);
@@ -135,8 +133,23 @@ class VoiceSession_ {
         }
       }, 400);
     } catch (e) {
-      Logger.error(`Unable to play wake chime: ${e}`);
+      Logger.error(`Unable to play activation sound: ${e}`);
     }
+  };
+
+  private onDetection = async (data: any): Promise<void> => {
+    const name = typeof data?.name === 'string' ? data.name : 'micro_wake_word';
+    const now = Date.now();
+    if (now - this.lastDetectionAt < DETECTION_DEBOUNCE_MS) {
+      Logger.debug(`Ignoring duplicate wake detection: ${name}`);
+      return;
+    }
+    this.lastDetectionAt = now;
+    this.state = {listening: true, wakeWord: name};
+    this.notify();
+    this.pushState();
+    Logger.info(`Wake word detected: ${name}`);
+    await this.playChime();
   };
 
   private onVoiceStopped = (): void => {

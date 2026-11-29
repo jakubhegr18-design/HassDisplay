@@ -1,4 +1,5 @@
 import {
+  BackHandler,
   PermissionsAndroid,
   Platform,
   SafeAreaView,
@@ -29,6 +30,12 @@ import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
 import {VoiceSettings} from "./voiceSettings";
+import {
+  WakeWord,
+  type WakeWordModel,
+  type WakeWordSettings as WakeWordSettingsType,
+  type WakeWordSource,
+} from "./wakeWord";
 import { DeviceCompat, type DeviceInfo } from "./deviceCompat";
 import QuickMenu from "./QuickMenu";
 import SettingsView from "./SettingsView";
@@ -80,6 +87,10 @@ export default function Index() {
     listening: false,
     wakeWord: "none",
   });
+  const [wakeWordSettings, setWakeWordSettings] = useState<WakeWordSettingsType>(
+    {source: "device", model: "okay_nabu"}
+  );
+  const [wakeWordModels, setWakeWordModels] = useState<WakeWordModel[]>([]);
   const [chimeEnabled, setChimeEnabled] = useState(true);
   const [indicatorEnabled, setIndicatorEnabled] = useState(true);
   const [screensaverSettings, setScreensaverSettings] = useState<
@@ -323,6 +334,16 @@ export default function Index() {
     noteInteraction();
   };
 
+  const changeWakeSource = async (source: WakeWordSource) => {
+    await WakeWord.setSource(source);
+    setWakeWordSettings(await WakeWord.getSettings());
+  };
+
+  const changeWakeModel = async (model: string) => {
+    await WakeWord.setModel(model);
+    setWakeWordSettings(await WakeWord.getSettings());
+  };
+
   const changeChime = async (enabled: boolean) => {
     await VoiceSettings.setChime(enabled);
     setChimeEnabled(enabled);
@@ -443,11 +464,15 @@ export default function Index() {
       VoiceSettings.getChime(),
       VoiceSettings.getIndicator(),
       ScreensaverSettings.get(),
+      WakeWord.getSettings(),
+      WakeWord.getModels(),
     ])
-      .then(([chime, indicator, screensaver]) => {
+      .then(([chime, indicator, screensaver, wake, models]) => {
         setChimeEnabled(chime);
         setIndicatorEnabled(indicator);
         setScreensaverSettings(screensaver);
+        setWakeWordSettings(wake);
+        setWakeWordModels(models);
       })
       .catch(() => {});
 
@@ -567,6 +592,32 @@ export default function Index() {
     }
   }, [isBackgroundTaskEnabled]);
 
+  // Android hardware back button: go back through app navigation instead of
+  // exiting immediately. Priority: exit screensaver → close quick menu →
+  // leave settings → otherwise let Android exit the app.
+  useEffect(() => {
+    const onBackPress = (): boolean => {
+      if (screensaverActive) {
+        exitScreensaver();
+        return true;
+      }
+      if (quickMenuOpen) {
+        setQuickMenuOpen(false);
+        return true;
+      }
+      if (activeView === "settings") {
+        setActiveView("dashboard");
+        return true;
+      }
+      return false;
+    };
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      onBackPress,
+    );
+    return () => subscription.remove();
+  }, [screensaverActive, quickMenuOpen, activeView]);
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#000000" />
@@ -610,6 +661,10 @@ export default function Index() {
             haMessage={haMessage}
             dashboardMode={dashboardMode}
             onDashboardModeChange={changeDashboardMode}
+            wakeWordSettings={wakeWordSettings}
+            wakeWordModels={wakeWordModels}
+            onWakeSourceChange={changeWakeSource}
+            onWakeModelChange={changeWakeModel}
             chimeEnabled={chimeEnabled}
             onChimeChange={changeChime}
             indicatorEnabled={indicatorEnabled}

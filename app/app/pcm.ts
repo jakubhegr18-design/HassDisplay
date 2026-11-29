@@ -9,6 +9,10 @@ import { Buffer } from "buffer";
 const Logger = new HMLogger("pcm.ts");
 
 class PCMPlayer_ {
+  // PcmAudio.end() is not idempotent: ending the same session twice throws on
+  // the native audio thread. Track ended ids so duplicate stops are harmless.
+  private endedStreams = new Set<number>();
+
   // Based on examples at
   // https://github.com/clshortfuse/react-native-pcm-audio
   startAudioStream = (pcmOptions: any): Promise<number> => {
@@ -22,6 +26,7 @@ class PCMPlayer_ {
             break;
           case "onAudioDone":
             Logger.info(`Audio session done: ${data}`);
+            this.endedStreams.delete(data);
             break;
         }
       };
@@ -48,7 +53,13 @@ class PCMPlayer_ {
   stopAudioStream = async (id: number) => {
     if (!id) {
       Logger.info("no audio stream");
+      return;
     }
+    if (this.endedStreams.has(id)) {
+      Logger.info(`Audio stream ${id} already ended`);
+      return;
+    }
+    this.endedStreams.add(id);
     PcmAudio.end(id);
   };
 

@@ -19,6 +19,8 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **Legacy HassMic/Cheyenne protocol** on port `11700` is still present for compatibility.
 - **Home Assistant WebSocket client** in the app, with the long-lived access token stored in Android Keystore rather than plain text.
 - **Embedded Home Assistant frontend** as the main dashboard, signed in with your saved long-lived token through HA's supported external-auth API.
+- **On-device `micro_wake_word` detection** with bundled `Okay Nabu`, `Hey Jarvis`, and `Hey Mycroft` models. Detections are forwarded to HA over Wyoming and the tablet plays a short local activation sound when the phrase is recognised. A **Home Assistant** wake source is also available as a fallback.
+- **Clock and photo screensaver** using a device gallery/folder, started manually from the quick menu or automatically after idle.
 - **Compact card mode** as a lightweight fallback, with category tabs, suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
 - **Two-finger swipe up from the bottom** opens a quick menu with actions, status, and a dedicated **Settings** page.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`).
@@ -30,10 +32,8 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full roadmap.
 
-- Screensaver with clock and photos from a device gallery/folder
-- Listening chime and Wyoming timer handling
-- Local `micro_wake_word` wake word
-- Battery-care modes without root
+- Wyoming timer handling
+- Broader battery-care modes without root
 
 ---
 
@@ -52,6 +52,32 @@ The selected cards and dashboard style are stored on the device, so you can conf
 
 ---
 
+## Wake word
+
+The default wake source is **Device**. Detection runs on the tablet with the
+ported Home Assistant Android `micro_wake_word` code, using 16 kHz mono PCM from
+the microphone. When a model fires, the app:
+
+1. Debounces duplicate model hits.
+2. Sends a Wyoming `detection` event to Home Assistant.
+3. Starts a Wyoming `run-pipeline` request at `start_stage: asr`, so HA skips
+   server-side wake detection and listens for the spoken command.
+4. Streams microphone audio to HA and plays HA's response over Wyoming.
+
+Because HA starts at ASR, it does not play a wake sound on this path. HassDisplay
+plays a short local activation sound and updates its listening indicator and
+`hass_display` sensors. Use **Settings → Wake word → Play activation sound** to
+turn the sound off if you prefer silence.
+
+Open **Settings → Wake word** to choose the model (`Okay Nabu`, `Hey Jarvis`, or
+`Hey Mycroft`) or switch the wake source to **Home Assistant**. The HA source is
+a fallback: it requires a wake-word engine such as `micro_wake_word` to be
+configured on the Home Assistant server.
+
+The ported detection code and bundled models are attributed in [NOTICE.md](NOTICE.md).
+
+---
+
 ## Quick menu and settings
 
 The app opens on the **Dashboard** by default. Swipe up with **two fingers from the bottom edge** to open the quick menu; a small handle at the bottom center also opens it with a tap, in case the gesture needs tuning on your tablet.
@@ -62,10 +88,11 @@ The quick menu has:
 - **Reconnect Home Assistant**
 - **Web management** On/Off (if no PIN is set, it takes you to Settings)
 - **Refresh dashboard names** (reload the HA entity registry)
+- **Start screensaver**
 - A compact status line (HA, service, Wyoming, legacy)
 - **Settings** — opens the dedicated settings page
 
-The **Settings** page holds the HA connection (URL + long-lived token), dashboard style (Home Assistant UI or Compact cards), web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
+The **Settings** page holds the HA connection (URL + long-lived token), dashboard style (Home Assistant UI or Compact cards), wake word source/model, screensaver, web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.
 
 ---
 
@@ -137,6 +164,8 @@ You can also copy `custom_components/hass_display` into `<config>/custom_compone
 5. Turn on **Enable running in background**. Without this, the app does nothing.
 
 The device should then appear in Home Assistant as a Wyoming satellite, and the `hass_display` entities should become available.
+
+For voice commands, make sure your Home Assistant Assist pipeline has speech-to-text and text-to-speech configured. With the default **Device** wake source, the satellite detects the wake word locally and HA starts the pipeline at ASR; no server-side wake engine is required. With the **Home Assistant** wake source, configure a wake-word engine such as `micro_wake_word` in HA.
 
 ---
 

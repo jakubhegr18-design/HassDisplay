@@ -22,6 +22,11 @@ import {DeviceEventEmitter} from 'react-native';
 const Logger = new HMLogger('wyoming.ts');
 type CallbackType<T> = ((s: T) => void) | null;
 
+// Configured by wakeWord.ts. When the tablet detects the wake word itself it
+// advertises a wake service in `info` and answers HA's `detect` locally.
+let wakeWordServerSource: 'ha' | 'device' = 'ha';
+let wakeWordServerName = 'Okay Nabu';
+
 // Represents a wyoming protocol packet (JSON and optional payload)
 class WyomingPacket {
   private _type: string = '';
@@ -450,6 +455,34 @@ class ClientHandler {
     this.streamAudio = enable;
   };
 
+  /** Report an on-device wake-word detection to Home Assistant. */
+  notifyWakeWord = (name: string) => {
+    if (!this._pipelineRunning) {
+      Logger.warning('No satellite running; ignoring local wake word');
+      return;
+    }
+    Logger.info(`Sending local wake detection to HA: ${name}`);
+    this.writePkt(new WyomingPacket({type: 'detection', data: {name}}));
+    // Skip HA's wake stage and start directly at speech recognition.
+    this.writePkt(
+      new WyomingPacket({
+        type: 'run-pipeline',
+        data: {
+          start_stage: 'asr',
+          end_stage: 'tts',
+          restart_on_end: false,
+          wake_word_name: name,
+          snd_format: {
+            rate: AUDIO_INFO.rate,
+            width: AUDIO_INFO.width,
+            channels: AUDIO_INFO.channels,
+          },
+        },
+      }),
+    );
+    this.setMicAudioStreaming(true);
+  };
+
   private _handleEvent = async (p: WyomingPacket) => {
     let ptype = p.getType();
 
@@ -489,7 +522,35 @@ class ClientHandler {
               tts: [],
               handle: [],
               intent: [],
-              wake: [],
+              wake:
+                wakeWordServerSource === 'device'
+                  ? [
+                      {
+                        name: 'micro_wake_word',
+                        attribution: {
+                          name: 'Home Assistant',
+                          url: 'https://github.com/home-assistant/android',
+                        },
+                        installed: true,
+                        description: 'On-device micro_wake_word detection',
+                        version: APP_VERSION,
+                        models: [
+                          {
+                            name: wakeWordServerName,
+                            attribution: {
+                              name: 'Home Assistant',
+                              url: 'https://github.com/home-assistant/android',
+                            },
+                            installed: true,
+                            description: `${wakeWordServerName} wake word model`,
+                            version: '2',
+                            languages: ['en'],
+                            phrase: wakeWordServerName,
+                          },
+                        ],
+                      },
+                    ]
+                  : [],
               satellite: {
                 name: 'Hassmic Wyoming ' + zcuuid.slice(0, 8),
                 attribution: {
@@ -500,6 +561,13 @@ class ClientHandler {
                 description: 'Hassmic Wyoming ' + zcuuid.slice(0, 8),
                 version: APP_VERSION,
                 area: null,
+                has_vad: false,
+                supports_trigger: false,
+                active_wake_words:
+                  wakeWordServerSource === 'device'
+                    ? [wakeWordServerName]
+                    : [],
+                max_active_wake_words: wakeWordServerSource === 'device' ? 1 : 0,
                 snd_format: {
                   channels: 1,
                   rate: 16000,
@@ -518,23 +586,37 @@ class ClientHandler {
 
         case 'run-satellite':
           zcuuid = await Settings.getHMUUID();
-          Logger.info('Starting satellite at server request');
-          resp = new WyomingPacket({
-            type: 'run-pipeline',
-            data: {
-              name: 'Hassmic Wyoming ' + zcuuid.slice(0, 8),
-              start_stage: 'wake',
-              end_stage: 'tts',
-              restart_on_end: true,
-              snd_format: {
-                rate: AUDIO_INFO.rate,
-                width: AUDIO_INFO.width,
-                channels: AUDIO_INFO.channels,
+          Logger.info(
+            `Starting satellite at server request (socket=${this._socket?._id})`,
+          );
+          if (wakeWordServerSource === 'device') {
+            // The tablet owns wake detection. Do not ask HA to run a wake
+            // pipeline here: that would require a server-side wake engine.
+            // Keep this connection as the active pipeline so notifyWakeWord()
+            // can start an ASR pipeline after a local detection.
+            DeviceEventEmitter.emit('wyoming-pipeline-start', {
+              socket_id: this._socket?._id,
+            });
+            this._pipelineRunning = true;
+            Logger.info('Waiting for on-device wake word detection...');
+          } else {
+            resp = new WyomingPacket({
+              type: 'run-pipeline',
+              data: {
+                name: 'Hassmic Wyoming ' + zcuuid.slice(0, 8),
+                start_stage: 'wake',
+                end_stage: 'tts',
+                restart_on_end: true,
+                snd_format: {
+                  rate: AUDIO_INFO.rate,
+                  width: AUDIO_INFO.width,
+                  channels: AUDIO_INFO.channels,
+                },
               },
-            },
-          });
-          this.writePkt(resp);
-          this._pipelineRunning = true;
+            });
+            this.writePkt(resp);
+            this._pipelineRunning = true;
+          }
           break;
 
         case 'pause-satellite':
@@ -545,14 +627,19 @@ class ClientHandler {
           break;
 
         case 'detect':
-          Logger.info('Starting (on-server) wakeword detection...');
           DeviceEventEmitter.emit('wyoming-pipeline-start', {
             socket_id: this._socket?._id,
           });
-          // Start streaming audio
-          setTimeout(() => {
-            this.setMicAudioStreaming(true);
-          }, 1000);
+          if (wakeWordServerSource === 'device') {
+            // Detection happens locally; wait for notifyWakeWord() before
+            // streaming audio to Home Assistant.
+            Logger.info('Waiting for on-device wake word detection...');
+          } else {
+            Logger.info('Starting (on-server) wakeword detection...');
+            setTimeout(() => {
+              this.setMicAudioStreaming(true);
+            }, 1000);
+          }
           break;
 
         case 'error':
@@ -563,7 +650,7 @@ class ClientHandler {
 
         case 'detection':
           // HA's micro_wake_word engine recognised the phrase. Tell the UI so
-          // it can play the chime and show the listening indicator.
+          // it can show the listening indicator and play the activation sound.
           Logger.info(`Wake word detected: ${p.getProp('name')}`);
           DeviceEventEmitter.emit(EVENT_WAKE_DETECTION, {
             name: p.getProp('name'),
@@ -699,7 +786,7 @@ class ClientHandler {
 class WyomingServer_ {
   private _server: TcpSocket.Server | null = null;
   private _clients: Record<string, ClientHandler> = {};
-  private _pipelineSocketId: string | null = null;
+  private _pipelineSocketId: string | number | null = null;
   private _pipelineStartEventListender: any = null;
   private _activePCMStream: number | null = null;
   private _micGain: number = 1.0;
@@ -730,6 +817,36 @@ class WyomingServer_ {
     this._connectionStateCallback = cb;
   };
   getConnectionState = (): boolean => this._isConnected;
+
+  /** Select whether HA or the tablet runs the wake-word engine. */
+  setWakeWordSource = (source: 'ha' | 'device', model: string): void => {
+    wakeWordServerSource = source;
+    const names: Record<string, string> = {
+      okay_nabu: 'Okay Nabu',
+      hey_jarvis: 'Hey Jarvis',
+      hey_mycroft: 'Hey Mycroft',
+    };
+    wakeWordServerName = names[model] ?? model ?? 'Okay Nabu';
+    Logger.info(`Wake word source set to ${source} (${wakeWordServerName})`);
+  };
+
+  /** Forward an on-device detection to the active Wyoming pipeline. */
+  notifyLocalWakeWord = (name: string): void => {
+    Logger.debug(
+      `notifyLocalWakeWord(${name}): pipelineSocketId=${this._pipelineSocketId}, clients=${Object.keys(
+        this._clients,
+      ).join(',')}`,
+    );
+    if (
+      this._pipelineSocketId &&
+      this._clients.hasOwnProperty(this._pipelineSocketId)
+    ) {
+      this._clients[this._pipelineSocketId].notifyWakeWord(name);
+    } else {
+      Logger.warning('No Wyoming pipeline client to notify of wake word');
+    }
+  };
+
   private _setConnectionState = (s: boolean) => {
     this._isConnected = s;
     this._connectionStateCallback?.(s);
@@ -797,6 +914,9 @@ class WyomingServer_ {
     this._pipelineStartEventListender = DeviceEventEmitter.addListener(
       'wyoming-pipeline-start',
       (data: any) => {
+        Logger.debug(
+          `wyoming-pipeline-start: socket_id=${data.socket_id}`,
+        );
         this._pipelineSocketId = data.socket_id;
       },
     );
@@ -842,11 +962,18 @@ class WyomingServer_ {
             Logger.info(
               `Closed connection to ${socket.remoteAddress}:${
                 socket.remotePort
-              } (${had_error ? 'had' : 'no'} errors)`,
+              } (${had_error ? 'had' : 'no'} errors)` +
+                (this._pipelineSocketId === socket._id
+                  ? ' [pipeline socket closed]'
+                  : ''),
             );
             if (this._clients[socket._id]) {
               this._clients[socket._id].end();
               delete this._clients[socket._id];
+            }
+            if (this._pipelineSocketId === socket._id) {
+              Logger.debug('Cleared pipeline socket id on close');
+              this._pipelineSocketId = null;
             }
             if (Object.keys(this._clients).length == 0) {
               this._setConnectionState(false);

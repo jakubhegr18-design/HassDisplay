@@ -13,8 +13,10 @@ export const STORAGE_KEY_MGMT_PIN_SALT = 'hassdisplay.management.pin.salt';
 export const STORAGE_KEY_MGMT_PIN_HASH = 'hassdisplay.management.pin.hash';
 export const STORAGE_KEY_DASHBOARD_ENTITIES = 'hassdisplay.dashboard.entities';
 export const STORAGE_KEY_DASHBOARD_MODE = 'hassdisplay.dashboard.mode';
-export const STORAGE_KEY_VOICE_CHIME = 'hassdisplay.voice.chime';
+export const STORAGE_KEY_WAKE_SOURCE = 'hassdisplay.wake.source';
+export const STORAGE_KEY_WAKE_MODEL = 'hassdisplay.wake.model';
 export const STORAGE_KEY_VOICE_INDICATOR = 'hassdisplay.voice.indicator';
+export const STORAGE_KEY_VOICE_CHIME = 'hassdisplay.voice.chime';
 export const STORAGE_KEY_SCREENSAVER_ENABLED = 'hassdisplay.screensaver.enabled';
 export const STORAGE_KEY_SCREENSAVER_IDLE_MINUTES =
   'hassdisplay.screensaver.idleMinutes';
@@ -23,9 +25,10 @@ export const STORAGE_KEY_SCREENSAVER_FOLDER = 'hassdisplay.screensaver.folder';
 export const STORAGE_KEY_SCREENSAVER_SLIDE_SECONDS =
   'hassdisplay.screensaver.slideSeconds';
 
-// Emitted by the Wyoming client when HA's wake word engine detects a phrase.
+// Emitted when either HA's wake engine or the on-device model detects a phrase.
 export const EVENT_WAKE_DETECTION = 'hassdisplay-wake-detection';
 export const EVENT_VOICE_STOPPED = 'hassdisplay-voice-stopped';
+export const EVENT_ON_DEVICE_WAKE = 'hassdisplay-on-device-wake';
 export const AUDIO_INFO = {
   // samples per second
   rate: 16000,

@@ -19,6 +19,11 @@ import type {
 } from './screensaver';
 import type {DeviceInfo} from './deviceCompat';
 import type {HAConnectionState} from './haClient';
+import type {
+  WakeWordModel,
+  WakeWordSettings,
+  WakeWordSource,
+} from './wakeWord';
 
 interface SettingsViewProps {
   hasAudioPermission: boolean;
@@ -36,6 +41,10 @@ interface SettingsViewProps {
   haMessage: string;
   dashboardMode: DashboardMode;
   onDashboardModeChange: (mode: DashboardMode) => void;
+  wakeWordSettings: WakeWordSettings;
+  wakeWordModels: WakeWordModel[];
+  onWakeSourceChange: (source: WakeWordSource) => void;
+  onWakeModelChange: (model: string) => void;
   chimeEnabled: boolean;
   onChimeChange: (enabled: boolean) => void;
   indicatorEnabled: boolean;
@@ -81,6 +90,10 @@ export default function SettingsView({
   haMessage,
   dashboardMode,
   onDashboardModeChange,
+  wakeWordSettings,
+  wakeWordModels,
+  onWakeSourceChange,
+  onWakeModelChange,
   chimeEnabled,
   onChimeChange,
   indicatorEnabled,
@@ -205,13 +218,64 @@ export default function SettingsView({
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Wake word (micro_wake_word)</Text>
+        <Text style={styles.status}>Detection source:</Text>
+        <View style={styles.modeRow}>
+          {(['device', 'ha'] as WakeWordSource[]).map(source => (
+            <TouchableOpacity
+              key={source}
+              style={[
+                styles.modeButton,
+                wakeWordSettings.source === source && styles.modeButtonActive,
+              ]}
+              onPress={() => onWakeSourceChange(source)}>
+              <Text
+                style={[
+                  styles.modeButtonText,
+                  wakeWordSettings.source === source &&
+                    styles.modeButtonTextActive,
+                ]}>
+                {source === 'device' ? 'On-device' : 'Home Assistant'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <Text style={styles.status}>
-          Home Assistant detects the wake word with micro_wake_word and sends a
-          detection event to the tablet. Choose whether the tablet plays a chime
-          and shows a listening indicator.
+          {wakeWordSettings.source === 'device'
+            ? 'The tablet runs the micro_wake_word model locally and tells Home Assistant when the phrase is spoken.'
+            : 'Home Assistant detects the phrase and sends a detection event to the tablet.'}
         </Text>
+        {wakeWordSettings.source === 'device' ? (
+          <View style={styles.modeRow}>
+            {(wakeWordModels.length > 0
+              ? wakeWordModels
+              : [
+                  {key: 'okay_nabu', name: 'Okay Nabu', language: 'en'},
+                  {key: 'hey_jarvis', name: 'Hey Jarvis', language: 'en'},
+                  {key: 'hey_mycroft', name: 'Hey Mycroft', language: 'en'},
+                ]
+            ).map(model => (
+              <TouchableOpacity
+                key={model.key}
+                style={[
+                  styles.modeButton,
+                  wakeWordSettings.model === model.key &&
+                    styles.modeButtonActive,
+                ]}
+                onPress={() => onWakeModelChange(model.key)}>
+                <Text
+                  style={[
+                    styles.modeButtonText,
+                    wakeWordSettings.model === model.key &&
+                      styles.modeButtonTextActive,
+                  ]}>
+                  {model.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.row}>
-          <Text style={styles.label}>Play chime:</Text>
+          <Text style={styles.label}>Play activation sound:</Text>
           <Switch onValueChange={onChimeChange} value={chimeEnabled} />
         </View>
         <View style={styles.row}>

@@ -8,6 +8,7 @@ import {PermissionsAndroid} from 'react-native';
 import {Settings} from './settings';
 import {STORAGE_KEY_RUN_BACKGROUND_TASK, AUDIO_INFO} from './constants';
 import {WyomingServer} from './wyoming';
+import {WakeWord} from './wakeWord';
 import {ZeroconfManager} from './zeroconf';
 
 // note - patched version from
@@ -162,6 +163,7 @@ class BackgroundTaskManager_ {
       return;
     }
     Logger.info('permissions okay, starting stream');
+    await WakeWord.start();
     LiveAudioStream.init({
       sampleRate: AUDIO_INFO.rate,
       channels: AUDIO_INFO.channels,
@@ -176,6 +178,7 @@ class BackgroundTaskManager_ {
         Logger.warning(`Can't process: ${JSON.stringify(data)}`);
         return;
       }
+      WakeWord.processAudio(data);
       const chunk = Buffer.from(data, 'base64');
       WyomingServer.sendAudioData(chunk);
     });
@@ -187,6 +190,7 @@ class BackgroundTaskManager_ {
     await shouldStop;
     Logger.info('Background task got stop signal, stopping');
     LiveAudioStream.stop();
+    WakeWord.stop();
     await ZeroconfManager.StopZeroconf();
     await WyomingServer.stopServer();
     await CheyenneSocket.stopServer();
