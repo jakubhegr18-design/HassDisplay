@@ -105,7 +105,8 @@ class WyomingPacket {
   };
 
   getDataLength = () => {
-    return JSON.stringify(this._data).length;
+    // Wyoming headers are UTF-8; JS string length counts code units, not bytes.
+    return new TextEncoder().encode(JSON.stringify(this._data)).length;
   };
 
   // Shortcut method for getting the type of this packet.
@@ -205,6 +206,7 @@ class ReceiveStateMachine {
   // incoming data queue
   private _handleCompletePacket: (p: WyomingPacket) => void = p => {};
   private _dataQueue: any = [];
+  private _handleChain: Promise<void> = Promise.resolve();
   private start = 0;
 
   // construct with a callback for what to do when a packet is formed.
@@ -219,8 +221,17 @@ class ReceiveStateMachine {
   handleBytes = async (b: Uint8Array) => {
     // Ensure Uint8Array is constructed with ArrayBuffer
     this._dataQueue.push(...b);
-    // If we're waiting for data, we can just continue processing
-    await this._byteHandler.next();
+    // Serialize generator resumption. Socket 'data' events can overlap; calling
+    // next() twice at once throws "Generator is already executing" and drops a
+    // packet, which is one way a transcript can go missing.
+    this._handleChain = this._handleChain
+      .catch(() => {})
+      .then(() => this._byteHandler.next())
+      .then(() => undefined)
+      .catch((e: any) =>
+        Logger.error(`Error processing incoming packet: ${e}`),
+      );
+    await this._handleChain;
   };
 
   dataQueueShift() {
@@ -347,6 +358,7 @@ class ClientHandler {
   private _pipelineRunning: boolean = false;
   private _audioStartTimestamp: number = 0;
   private _pingEvent: number = 0;
+  private _audioStreamStarted: boolean = false;
   streamAudio: boolean = false;
 
   constructor(socket: TcpSocket.Socket) {
@@ -384,27 +396,21 @@ class ClientHandler {
         let p = ethis._writeBuffer.shift();
         if (p && ethis._socket && ethis._socket.readyState === 'open') {
           try {
-            // If the write failed, we need to wait for the socket to drain
-            let repeatTry = false;
-            while (!ethis._socket.write(p.toBytes())) {
+            // Serialize the packet once. Retrying p.toBytes() on every drain
+            // could re-encode a partially consumed payload or drop the packet.
+            const bytes = p.toBytes();
+            let written = ethis._socket.write(bytes);
+            while (!written) {
               Logger.debug(
                 `Socket ${
                   ethis._socket.remotePort
-                } write failed [${p.getType()}]`,
+                } write failed [${p.getType()}], waiting for drain`,
               );
               yield;
-              if (['audio-chunk', 'ping', 'pong'].indexOf(p.getType()) != -1) {
-                p = ethis._writeBuffer.shift();
-              } else {
-                repeatTry = true;
+              if (!ethis._socket || ethis._socket.readyState !== 'open') {
+                break;
               }
-            }
-            if (repeatTry) {
-              Logger.debug(
-                `Socket ${
-                  ethis._socket.remotePort
-                } write succeeded after retry: [${p.getType()}]`,
-              );
+              written = ethis._socket.write(bytes);
             }
           } catch (e: any) {
             Logger.error(
@@ -461,6 +467,33 @@ class ClientHandler {
     this.streamAudio = enable;
   };
 
+  /** Frame the microphone stream so HA can end STT cleanly (issue b/6). */
+  private startAudioStream = () => {
+    if (this._audioStreamStarted) {
+      return;
+    }
+    this._audioStreamStarted = true;
+    this.writePkt(
+      new WyomingPacket({
+        type: 'audio-start',
+        data: {
+          rate: AUDIO_INFO.rate,
+          width: AUDIO_INFO.width,
+          channels: AUDIO_INFO.channels,
+          timestamp: 0,
+        },
+      }),
+    );
+  };
+
+  private stopAudioStream = () => {
+    if (!this._audioStreamStarted) {
+      return;
+    }
+    this._audioStreamStarted = false;
+    this.writePkt(new WyomingPacket({type: 'audio-stop', data: {timestamp: 0}}));
+  };
+
   /** Report an on-device wake-word detection to Home Assistant. */
   notifyWakeWord = (name: string) => {
     if (!this._pipelineRunning) {
@@ -486,6 +519,7 @@ class ClientHandler {
         },
       }),
     );
+    this.startAudioStream();
     this.setMicAudioStreaming(true);
   };
 
@@ -529,7 +563,9 @@ class ClientHandler {
     try {
       switch (ptype) {
         case 'describe':
-          let zcuuid: string = await Settings.getHMUUID();
+          // A missing UUID must never block the info reply: HA gives up after
+          // 5 s and logs "Unable to get info". Use a stable fallback name.
+          let zcuuid: string = await Settings.getHMUUID().catch(() => 'unknown');
           Logger.info('Got wyoming `describe` request, responding with info');
           let resp = new WyomingPacket({
             type: 'info',
@@ -638,8 +674,8 @@ class ClientHandler {
 
         case 'pause-satellite':
           Logger.info('Stopping satellite at server request');
-          //this.stopAudio();
           this._pipelineRunning = false;
+          this.stopAudioStream();
           this.setMicAudioStreaming(false);
           break;
 
@@ -654,6 +690,7 @@ class ClientHandler {
           } else {
             Logger.info('Starting (on-server) wakeword detection...');
             setTimeout(() => {
+              this.startAudioStream();
               this.setMicAudioStreaming(true);
             }, 1000);
           }
@@ -681,6 +718,7 @@ class ClientHandler {
 
         case 'error':
           Logger.debug(`Error from server: ${p.getProp('text')}`);
+          this.stopAudioStream();
           this.setMicAudioStreaming(false);
           DeviceEventEmitter.emit(EVENT_VOICE_STOPPED, {});
           break;
@@ -717,7 +755,8 @@ class ClientHandler {
           break;
 
         case 'voice-stopped':
-          // Voice detection stopped, stop streaming audio
+          // Voice detection stopped, end the audio frame before stopping.
+          this.stopAudioStream();
           this.setMicAudioStreaming(false);
           DeviceEventEmitter.emit(EVENT_VOICE_STOPPED, {});
           break;
@@ -1030,7 +1069,13 @@ class WyomingServer_ {
               this._setConnectionState(false);
             }
           });
-        }).listen({port: WYOMING_PORT, host: '0.0.0.0'});
+        });
+        // listen() is asynchronous: errors such as EADDRINUSE must be logged,
+        // otherwise HA only sees silent "Unable to get info" timeouts.
+        this._server.on('error', (e: any) => {
+          Logger.error(`Wyoming server error: ${e}`);
+        });
+        this._server.listen({port: WYOMING_PORT, host: '0.0.0.0'});
       } catch (e: any) {
         Logger.error(`Error starting TCP server: ${e}`);
         throw e; // Re-throw the error to handle it upstream

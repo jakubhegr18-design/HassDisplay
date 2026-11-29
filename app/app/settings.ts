@@ -30,11 +30,15 @@ class SavedSettingsManager_ {
     );
   }
 
-  // perform async initializiations
+  // perform async initializiations. Always release waiters, even when init
+  // fails: otherwise waitForReady() hangs forever and the Wyoming server never
+  // starts (see HANDOVER.updated.md, issue a1).
   private initialize_ = async () => {
-    let out = await this._settings_setup_promise;
-    this.setReady();
-    return out;
+    try {
+      return await this._settings_setup_promise;
+    } finally {
+      this.setReady();
+    }
   };
 
   waitForReady = async () => {
@@ -51,7 +55,7 @@ class SavedSettingsManager_ {
 
   // adapted from https://www.jonmellman.com/posts/singleton-promises
   private _settings_setup_promise = new Promise<SavedSettings>(
-    (resolve, fail) => {
+    resolve => {
       (async () => {
         let settings_b64: string = '';
         try {
@@ -62,8 +66,10 @@ class SavedSettingsManager_ {
             settings_b64 = from_storage.toString();
           }
         } catch (e) {
-          Logger.error(`Error getting UUID: ${e}`);
-          fail(e);
+          // Do not reject the whole setup: continue with defaults and generate
+          // a fresh UUID below. Rejecting here used to leave waitForReady()
+          // hanging forever.
+          Logger.error(`Error getting settings from storage: ${e}`);
         }
 
         if (settings_b64) {
@@ -89,7 +95,7 @@ class SavedSettingsManager_ {
           );
         }
 
-        if (this.settings.hassmicUuid == '') {
+        if (!this.settings.hassmicUuid) {
           // check if uuid exists in old configuration format
           let zcuuid = '';
           let zc_old: string | number[] | null = await AsyncStorage.getItem(
@@ -122,7 +128,12 @@ class SavedSettingsManager_ {
         await this.write();
         Logger.debug(`UUID is ${this.settings.hassmicUuid}`);
         resolve(this.settings);
-      })();
+      })().catch(e => {
+        // Last-resort guard: even an unexpected init error must not leave the
+        // Wyoming server waiting on waitForReady() forever.
+        Logger.error(`Error initializing settings: ${e}`);
+        resolve(this.settings);
+      });
     },
   );
 
@@ -221,7 +232,7 @@ class SavedSettingsManager_ {
   getHMUUID = async (): Promise<string> => {
     await this.waitForReady();
     let out = this.settings.hassmicUuid;
-    if (out == '') {
+    if (!out) {
       throw new Error('No UUID set in settings!');
     }
     return out;
