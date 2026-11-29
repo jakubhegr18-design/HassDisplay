@@ -22,6 +22,7 @@ interface QuickMenuProps {
   hasManagementPin: boolean;
   wyomingConnected: boolean;
   cheyenneConnected: boolean;
+  batteryStatus: string;
   onToggleBackground: () => void;
   onReconnectHa: () => void;
   onToggleManagement: () => void;
@@ -64,6 +65,7 @@ export default function QuickMenu({
   hasManagementPin,
   wyomingConnected,
   cheyenneConnected,
+  batteryStatus,
   onToggleBackground,
   onReconnectHa,
   onToggleManagement,
@@ -96,6 +98,7 @@ export default function QuickMenu({
             <Text style={styles.title}>Quick menu</Text>
             <Text style={styles.status}>{connectionLine}</Text>
             <Text style={styles.status}>{satelliteLine}</Text>
+            <Text style={styles.status}>Battery: {batteryStatus}</Text>
             {managementEnabled && managementUrl ? (
               <Text style={styles.status}>{managementUrl}</Text>
             ) : null}

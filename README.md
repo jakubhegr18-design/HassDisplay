@@ -22,7 +22,7 @@ HassDisplay turns an old Android phone or tablet into a **Home Assistant voice s
 - **On-device `micro_wake_word` detection** with bundled `Okay Nabu`, `Hey Jarvis`, and `Hey Mycroft` models. Detections are forwarded to HA over Wyoming and the tablet plays a short local activation sound when the phrase is recognised. A **Home Assistant** wake source is also available as a fallback.
 - **Clock and photo screensaver** using a device gallery/folder, started manually from the quick menu or automatically after idle.
 - **Compact card mode** as a lightweight fallback, with category tabs, suggested cards, and tap-to-toggle for lights, switches, fans, covers, and booleans.
-- **Two-finger swipe up from the bottom** opens a quick menu with actions, status, and a dedicated **Settings** page.
+- **Two-finger swipe up from the bottom** opens a quick menu with actions, status, live battery/charging state, and a dedicated **Settings** page. A small battery badge on the dashboard also shows the charge level and charging state.
 - **New `hass_display` integration** with a config flow, sensors, numbers, switches, selects, a media player, and WebSocket commands (`hass_display/set_state`, `hass_display/send_command`, `hass_display/subscribe_commands`). Commands are delivered to the tablet without requiring an admin token.
 - **Foreground background service** so the satellite can keep running, plus boot autostart.
 - **Opt-in local web management** on port `8088`: view status and change settings from another device on the same Wi-Fi, protected by a PIN/password stored as a salted hash in Android Keystore.
@@ -89,7 +89,7 @@ The quick menu has:
 - **Web management** On/Off (if no PIN is set, it takes you to Settings)
 - **Refresh dashboard names** (reload the HA entity registry)
 - **Start screensaver**
-- A compact status line (HA, service, Wyoming, legacy)
+- Compact status lines (HA, service, Wyoming, legacy, and battery level with charging state)
 - **Settings** — opens the dedicated settings page
 
 The **Settings** page holds the HA connection (URL + long-lived token), dashboard style (Home Assistant UI or Compact cards), wake word source/model, screensaver, web management, background service, device status, and microphone gain. Tap **Done** to return to the dashboard.

@@ -30,7 +30,7 @@ import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
 import {VoiceSettings} from "./voiceSettings";
-import {IntegrationState} from "./integrationState";
+import {IntegrationState, type DisplayState} from "./integrationState";
 import {
   WakeWord,
   type WakeWordModel,
@@ -118,13 +118,30 @@ export default function Index() {
   });
   const [ignoringBattery, setIgnoringBattery] = useState(true);
   const [deviceMessage, setDeviceMessage] = useState("");
+  const [displayState, setDisplayState] = useState<DisplayState | null>(null);
   const didSeedDashboard = useRef(false);
   const batteryPrompted = useRef(false);
   const lastInteraction = useRef(Date.now());
   const haCommandSub = useRef<number | null>(null);
-  const {panHandlers} = useTwoFingerSwipe({
-    onOpen: () => setQuickMenuOpen(true),
-  });
+
+  const refreshDisplayState = async () => {
+    setDisplayState(await IntegrationState.getDisplayState());
+  };
+
+  const batteryLabel = displayState
+    ? displayState.battery_level !== null
+      ? `${displayState.battery_level}%${displayState.battery_charging ? " · charging" : ""}`
+      : displayState.battery_charging
+      ? "charging"
+      : ""
+    : "";
+
+  const openQuickMenu = () => {
+    refreshDisplayState().catch(() => {});
+    setQuickMenuOpen(true);
+  };
+
+  const {panHandlers} = useTwoFingerSwipe({onOpen: openQuickMenu});
 
   // check audio permission silently
   const checkAudioPermission = async (): Promise<boolean> => {
@@ -515,6 +532,10 @@ export default function Index() {
     Settings.registerSettingsChangedCallback(settingsUpdated);
     DeviceCompat.getInfo().then(setDeviceInfo);
     refreshBattery();
+    refreshDisplayState().catch(() => {});
+    const displayStateTimer = setInterval(() => {
+      refreshDisplayState().catch(() => {});
+    }, 30000);
 
     const unsubscribeHaState = HAClient.onStateChanged(setHaState);
 
@@ -600,6 +621,7 @@ export default function Index() {
     checkNotificationPermission().then((ok) => setHasNotificationPermission(ok));
 
     return () => {
+      clearInterval(displayStateTimer);
       unsubscribeHaState();
       unsubscribeEntities();
       unsubscribeVoice();
@@ -706,6 +728,11 @@ export default function Index() {
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#000000" />
       <View style={styles.root} {...panHandlers} onTouchStart={noteInteraction}>
+        {batteryLabel ? (
+          <View style={styles.batteryBadge} pointerEvents="none">
+            <Text style={styles.batteryBadgeText}>{batteryLabel}</Text>
+          </View>
+        ) : null}
         {activeView === "dashboard" ? (
           dashboardMode === "ha" ? (
             <HaWebView haUrl={haUrl} onOpenSettings={openSettings} />
@@ -762,6 +789,7 @@ export default function Index() {
             managementMessage={managementMessage}
             deviceInfo={deviceInfo}
             ignoringBattery={ignoringBattery}
+            batteryStatus={batteryLabel || "unavailable"}
             deviceMessage={deviceMessage}
             onBack={() => setActiveView("dashboard")}
             onRequestPermissions={requestPermissions}
@@ -787,7 +815,7 @@ export default function Index() {
 
         <TouchableOpacity
           style={styles.edgeHandle}
-          onPress={() => setQuickMenuOpen(true)}
+          onPress={openQuickMenu}
           accessibilityLabel="Open quick menu">
           <View style={styles.edgeBar} />
           <Text style={styles.edgeText}>Quick menu</Text>
@@ -806,6 +834,7 @@ export default function Index() {
         hasManagementPin={hasManagementPin}
         wyomingConnected={isWyomingConnected}
         cheyenneConnected={isCheyenneConnected}
+        batteryStatus={batteryLabel || "unavailable"}
         onToggleBackground={quickToggleBackground}
         onReconnectHa={quickReconnectHa}
         onToggleManagement={quickToggleManagement}
@@ -830,6 +859,21 @@ const styles = StyleSheet.create({
   },
   root: {
     flex: 1,
+  },
+  batteryBadge: {
+    position: "absolute",
+    top: 8,
+    right: 12,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: "#102030cc",
+    zIndex: 5,
+  },
+  batteryBadgeText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#ffffff",
   },
   edgeHandle: {
     position: "absolute",

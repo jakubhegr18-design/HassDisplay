@@ -58,6 +58,7 @@ interface SettingsViewProps {
   managementMessage: string;
   deviceInfo: DeviceInfo;
   ignoringBattery: boolean;
+  batteryStatus: string;
   deviceMessage: string;
   onBack: () => void;
   onRequestPermissions: () => void;
@@ -107,6 +108,7 @@ export default function SettingsView({
   managementMessage,
   deviceInfo,
   ignoringBattery,
+  batteryStatus,
   deviceMessage,
   onBack,
   onRequestPermissions,
@@ -413,6 +415,7 @@ export default function SettingsView({
         <StatusLine label="Device">
           {deviceInfo.brand} {deviceInfo.model} (Android {deviceInfo.release})
         </StatusLine>
+        <StatusLine label="Battery">{batteryStatus}</StatusLine>
         <StatusLine label="Battery optimization">
           {ignoringBattery ? 'ignored (good)' : 'active — may stop the app'}
         </StatusLine>
