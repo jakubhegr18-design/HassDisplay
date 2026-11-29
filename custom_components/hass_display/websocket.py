@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_COMMAND
 from .coordinator import HassDisplayCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +26,11 @@ WS_SEND_COMMAND = {
     vol.Required("type"): f"{DOMAIN}/send_command",
     vol.Required("command"): str,
     vol.Optional("data", default={}): dict,
+    vol.Optional("device_id"): str,
+}
+
+WS_SUBSCRIBE_COMMANDS = {
+    vol.Required("type"): f"{DOMAIN}/subscribe_commands",
     vol.Optional("device_id"): str,
 }
 
@@ -81,6 +86,33 @@ async def websocket_send_command(
     connection.send_result(msg["id"], {"ok": True})
 
 
+@websocket_api.async_response
+@websocket_api.websocket_command(WS_SUBSCRIBE_COMMANDS)
+async def websocket_subscribe_commands(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Stream hass_display commands to the tablet.
+
+    A dedicated command avoids HA's admin-only subscribe_events allowlist for
+    custom event types, so the tablet works with an ordinary user token.
+    """
+    # The Android client subscribes with its own stable UUID, while a manually
+    # added integration may use an IP-derived device ID. Do not filter on that
+    # value: the common case is one tablet, and filtering would drop commands.
+    @callback
+    def forward(event) -> None:
+        connection.send_message(
+            websocket_api.event_message(msg["id"], dict(event.data))
+        )
+
+    connection.subscriptions[msg["id"]] = hass.bus.async_listen(
+        EVENT_COMMAND, forward
+    )
+    connection.send_result(msg["id"])
+
+
 def async_register(hass: HomeAssistant) -> None:
     """Register commands once per HA instance."""
     data = hass.data.setdefault(DOMAIN, {})
@@ -88,4 +120,5 @@ def async_register(hass: HomeAssistant) -> None:
         return
     websocket_api.async_register_command(hass, websocket_set_state)
     websocket_api.async_register_command(hass, websocket_send_command)
+    websocket_api.async_register_command(hass, websocket_subscribe_commands)
     data["websocket_registered"] = True

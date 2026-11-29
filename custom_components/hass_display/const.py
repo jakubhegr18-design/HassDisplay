@@ -54,4 +54,4 @@ STATE_LISTENING = "listening"
 STATE_ANNOUNCE_VOLUME = "announce_volume"
 
 CHARGE_LIMIT_MODES = ["native", "plug", "monitor"]
-WAKE_WORDS = ["none", "micro_wake_word", "ok_nabu"]
+WAKE_WORDS = ["none", "okay_nabu", "hey_jarvis", "hey_mycroft"]

@@ -30,6 +30,7 @@ import ScreensaverView from "./ScreensaverView";
 import {ScreensaverSettings, type ScreensaverSettings as ScreensaverSettingsType} from "./screensaver";
 import {VoiceSession, type VoiceState} from "./voiceSession";
 import {VoiceSettings} from "./voiceSettings";
+import {IntegrationState} from "./integrationState";
 import {
   WakeWord,
   type WakeWordModel,
@@ -269,18 +270,17 @@ export default function Index() {
   };
 
   const refreshRegistry = async () => {
-    try {
-      const list = await HAClient.listEntitiesForDisplay();
-      const names: Record<string, string> = {};
-      (Array.isArray(list) ? list : []).forEach((entry: any) => {
-        if (entry?.entity_id && entry.name) {
-          names[entry.entity_id] = entry.name;
-        }
-      });
-      setRegistryNames(names);
-    } catch (e) {
-      // Friendly names are optional; entity attributes provide a fallback.
-    }
+    // config/entity_registry/list_for_display requires an admin token on some
+    // HA versions. Friendly names are already in the entity feed, so use those
+    // instead of issuing a command that can return Unauthorized.
+    const names: Record<string, string> = {};
+    Object.values(HAClient.getEntities()).forEach((entity: HAEntity) => {
+      const friendly = entity.attributes?.friendly_name;
+      if (typeof friendly === "string" && friendly.length > 0) {
+        names[entity.entity_id] = friendly;
+      }
+    });
+    setRegistryNames(names);
   };
 
   const addDashboardEntity = async () => {
@@ -342,6 +342,7 @@ export default function Index() {
   const changeWakeModel = async (model: string) => {
     await WakeWord.setModel(model);
     setWakeWordSettings(await WakeWord.getSettings());
+    HAClient.updateHassDisplayState("wake_word", model).catch(() => {});
   };
 
   const changeChime = async (enabled: boolean) => {
@@ -359,6 +360,83 @@ export default function Index() {
   ) => {
     await ScreensaverSettings.update(changes);
     setScreensaverSettings(await ScreensaverSettings.get());
+  };
+
+  const clampPercent = (value: any): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
+  };
+
+  /** Apply commands emitted by hass_display entities in Home Assistant. */
+  const handleIntegrationCommand = async (event: any) => {
+    const payload = event?.event ?? event;
+    const command = payload?.command;
+    if (typeof command !== "string") {
+      return;
+    }
+
+    switch (command) {
+      case "start_screensaver":
+        await startScreensaver();
+        break;
+      case "stop_screensaver":
+        exitScreensaver();
+        break;
+      case "open_dashboard":
+        setScreensaverActive(false);
+        setActiveView("dashboard");
+        break;
+      case "play_chime":
+        await VoiceSession.playTestChime();
+        break;
+      case "stop_chime":
+        await VoiceSession.stopChime();
+        break;
+      case "set_volume": {
+        const volume = Number(payload.volume);
+        if (Number.isFinite(volume)) {
+          await Settings.setAnnounceVolume(Math.max(0, Math.min(1, volume)));
+        }
+        break;
+      }
+      case "set_number": {
+        const key = payload.key;
+        const value = clampPercent(payload.value);
+        if (key === "screen_brightness") {
+          await IntegrationState.setScreenBrightness(value);
+        } else if (key === "charge_limit_percent") {
+          await IntegrationState.update({charge_limit_percent: value});
+        } else if (key === "resume_charge_percent") {
+          await IntegrationState.update({resume_charge_percent: value});
+        }
+        break;
+      }
+      case "set_switch": {
+        if (payload.key === "charging_limit_enabled") {
+          await IntegrationState.update({
+            charging_limit_enabled: payload.value === true,
+          });
+        }
+        // screen_on is monitor-only: Android cannot force the display off
+        // without root/device-admin, so HA only mirrors the real state.
+        break;
+      }
+      case "select_option": {
+        if (payload.key === "wake_word") {
+          await WakeWord.setModel(String(payload.option));
+          setWakeWordSettings(await WakeWord.getSettings());
+        } else if (payload.key === "charge_limit_mode") {
+          await IntegrationState.update({
+            charge_limit_mode: String(payload.option),
+          });
+        }
+        break;
+      }
+      default:
+        return;
+    }
+
+    IntegrationState.pushState().catch(() => {});
   };
 
   const toggleEntity = async (entity: HAEntity) => {
@@ -535,27 +613,33 @@ export default function Index() {
   }, []);
 
   useEffect(() => {
-    if (haState === "connected") {
-      refreshRegistry();
-      HAClient.subscribeHassDisplay((event: any) => {
-        const command = event?.event?.command ?? event?.command;
-        if (command === "start_screensaver") {
-          startScreensaver();
-        } else if (command === "stop_screensaver") {
-          exitScreensaver();
-        } else if (command === "open_dashboard") {
-          setScreensaverActive(false);
-          setActiveView("dashboard");
-        }
-      })
-        .then(id => {
-          haCommandSub.current = id;
-        })
-        .catch(() => {});
-    } else if (haCommandSub.current != null) {
-      HAClient.unsubscribe(haCommandSub.current).catch(() => {});
-      haCommandSub.current = null;
+    if (haState !== "connected") {
+      if (haCommandSub.current != null) {
+        HAClient.unsubscribe(haCommandSub.current).catch(() => {});
+        haCommandSub.current = null;
+      }
+      return;
     }
+
+    refreshRegistry();
+    IntegrationState.pushState().catch(() => {});
+    const stateTimer = setInterval(() => {
+      IntegrationState.pushState().catch(() => {});
+    }, 60000);
+
+    HAClient.subscribeHassDisplay(handleIntegrationCommand)
+      .then(id => {
+        haCommandSub.current = id;
+      })
+      .catch(() => {});
+
+    return () => {
+      clearInterval(stateTimer);
+      if (haCommandSub.current != null) {
+        HAClient.unsubscribe(haCommandSub.current).catch(() => {});
+        haCommandSub.current = null;
+      }
+    };
   }, [haState]);
 
   // Start the screensaver after a period of inactivity.

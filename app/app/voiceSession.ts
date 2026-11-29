@@ -11,6 +11,7 @@ import {HAClient} from './haClient';
 import {HMLogger} from './logger';
 import {PCMPlayer} from './pcm';
 import {VoiceSettings} from './voiceSettings';
+import {WakeWord} from './wakeWord';
 
 const Logger = new HMLogger('voiceSession.ts');
 
@@ -102,13 +103,30 @@ class VoiceSession_ {
     HAClient.updateHassDisplayState('listening', this.state.listening).catch(
       () => {},
     );
-    HAClient.updateHassDisplayState('wake_word', this.state.wakeWord).catch(
-      () => {},
-    );
+    // The select entity in HA expects the configured model key, not the
+    // spoken phrase that was recognised.
+    WakeWord.getSettings()
+      .then(settings =>
+        HAClient.updateHassDisplayState('wake_word', settings.model),
+      )
+      .catch(() => {});
   };
 
-  private playChime = async (): Promise<void> => {
-    if (!(await VoiceSettings.getChime())) {
+  /** Play the activation sound on demand (used by HA media_player commands). */
+  playTestChime = async (): Promise<void> => {
+    await this.playChime(true);
+  };
+
+  stopChime = async (): Promise<void> => {
+    if (this.chimeStream == null) {
+      return;
+    }
+    await PCMPlayer.stopAudioStream(this.chimeStream).catch(() => {});
+    this.chimeStream = null;
+  };
+
+  private playChime = async (force = false): Promise<void> => {
+    if (!force && !(await VoiceSettings.getChime())) {
       return;
     }
     Logger.info('Playing activation sound');

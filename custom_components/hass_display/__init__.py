@@ -23,6 +23,12 @@ from .coordinator import HassDisplayCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register WebSocket commands even before a device entry is created."""
+    websocket.async_register(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up hass_display from a config entry."""
     device_id = entry.data.get(CONF_DEVICE_ID) or entry.entry_id

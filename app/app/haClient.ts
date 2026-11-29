@@ -21,6 +21,7 @@ export interface HAEntity {
 }
 
 type Pending = {
+  type: string;
   resolve: (value: any) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -207,7 +208,7 @@ class HAClient_ {
         entry.resolve(msg.result);
       } else {
         const message = msg.error?.message ?? 'Home Assistant command failed';
-        Logger.error(`Command ${msg.id} failed: ${message}`);
+        Logger.error(`Command ${msg.id} (${entry.type}) failed: ${message}`);
         entry.reject(new Error(message));
       }
       return;
@@ -217,8 +218,9 @@ class HAClient_ {
       if (listener) {
         try {
           listener(msg.event);
-        } catch (e) {
-          Logger.error(`Event listener for ${msg.id} failed: ${e}`);
+        } catch (e: any) {
+          const detail = e?.stack ?? e?.message ?? String(e);
+          Logger.error(`Event listener for ${msg.id} failed: ${detail}`);
         }
       }
     }
@@ -243,7 +245,7 @@ class HAClient_ {
         this.pending.delete(id);
         reject(new Error(`Home Assistant command timed out: ${type}`));
       }, 20000);
-      this.pending.set(id, {resolve, reject, timer});
+      this.pending.set(id, {type, resolve, reject, timer});
     });
     ws.send(JSON.stringify({id, type, ...extra}));
     return {id, result};
@@ -295,43 +297,46 @@ class HAClient_ {
   };
 
   private applyEntityEvent = (event: any): void => {
-    const added = event?.a;
-    const changed = event?.c;
-    const removed = event?.r;
-    if (added && typeof added === 'object') {
-      Object.keys(added).forEach(id => {
-        const raw = added[id];
-        this.entities.set(id, {
-          entity_id: id,
-          state: raw.s ?? 'unknown',
-          attributes: raw.a ?? {},
-          last_changed: raw.lc,
-          last_updated: raw.lu,
-        });
+    // HA's compact subscribe_entities format is mostly stable, but ROMs with
+    // older Hermes builds can choke on optional chaining here. Normalise every
+    // payload defensively so one malformed delta cannot break the feed.
+    const asRecord = (value: any): Record<string, any> =>
+      value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const added = asRecord(event?.a);
+    const changed = asRecord(event?.c);
+    const removed = Array.isArray(event?.r) ? event.r : [];
+
+    Object.keys(added).forEach(id => {
+      const raw = asRecord(added[id]);
+      this.entities.set(id, {
+        entity_id: id,
+        state: raw.s ?? 'unknown',
+        attributes: asRecord(raw.a),
+        last_changed: raw.lc,
+        last_updated: raw.lu,
       });
-    }
-    if (changed && typeof changed === 'object') {
-      Object.keys(changed).forEach(id => {
-        const existing = this.entities.get(id);
-        if (!existing) {
-          return;
-        }
-        const plus = changed[id]?.['+'] ?? {};
-        const minus: string[] = changed[id]?.['-'] ?? [];
-        const attributes = {...existing.attributes, ...plus.a};
-        minus.forEach(key => delete attributes[key]);
-        this.entities.set(id, {
-          ...existing,
-          state: plus.s ?? existing.state,
-          attributes,
-          last_changed: plus.lc ?? existing.last_changed,
-          last_updated: plus.lu ?? existing.last_updated,
-        });
+    });
+
+    Object.keys(changed).forEach(id => {
+      const existing = this.entities.get(id);
+      if (!existing) {
+        return;
+      }
+      const delta = asRecord(changed[id]);
+      const plus = asRecord(delta['+']);
+      const minus = Array.isArray(delta['-']) ? delta['-'] : [];
+      const attributes = {...existing.attributes, ...asRecord(plus.a)};
+      minus.forEach((key: string) => delete attributes[key]);
+      this.entities.set(id, {
+        ...existing,
+        state: plus.s ?? existing.state,
+        attributes,
+        last_changed: plus.lc ?? existing.last_changed,
+        last_updated: plus.lu ?? existing.last_updated,
       });
-    }
-    if (Array.isArray(removed)) {
-      removed.forEach(id => this.entities.delete(id));
-    }
+    });
+
+    removed.forEach((id: string) => this.entities.delete(id));
     this.notifyEntities();
   };
 
@@ -442,9 +447,16 @@ class HAClient_ {
     return this.call('hass_display/set_state', {device_id: deviceId, key, value});
   };
 
-  /** Receive commands/state changes emitted by the hass_display integration. */
-  subscribeHassDisplay = async (cb: EventListener): Promise<number> =>
-    this.subscribeEvents('hass_display_command', cb);
+  /** Receive commands emitted by the hass_display integration. */
+  subscribeHassDisplay = async (cb: EventListener): Promise<number> => {
+    const deviceId = await UUIDManager.getUUID();
+    const {id, result} = this.command('hass_display/subscribe_commands', {
+      device_id: deviceId,
+    });
+    this.eventListeners.set(id, cb);
+    await result;
+    return id;
+  };
 }
 
 export const HAClient = new HAClient_();

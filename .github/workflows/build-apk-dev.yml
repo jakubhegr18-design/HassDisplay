@@ -22,6 +22,9 @@ jobs:
       - name: Install npm dependencies
         run: |
           cd app && npm ci
+      - name: Typecheck app
+        run: |
+          cd app && npm run typecheck
   build-android:
     needs: install-and-test
     runs-on: ubuntu-latest
@@ -32,7 +35,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Install npm dependencies
         run: |
-          apt-get update && apt-get install -y npm
+          node --version
+          npm --version
           cd app && npm ci
       - name: Build Android Release
         run: |

@@ -17,6 +17,10 @@ export const STORAGE_KEY_WAKE_SOURCE = 'hassdisplay.wake.source';
 export const STORAGE_KEY_WAKE_MODEL = 'hassdisplay.wake.model';
 export const STORAGE_KEY_VOICE_INDICATOR = 'hassdisplay.voice.indicator';
 export const STORAGE_KEY_VOICE_CHIME = 'hassdisplay.voice.chime';
+export const STORAGE_KEY_CHARGE_LIMIT_MODE = 'hassdisplay.charge.mode';
+export const STORAGE_KEY_CHARGE_LIMIT_PERCENT = 'hassdisplay.charge.limitPercent';
+export const STORAGE_KEY_RESUME_CHARGE_PERCENT = 'hassdisplay.charge.resumePercent';
+export const STORAGE_KEY_CHARGING_LIMIT_ENABLED = 'hassdisplay.charge.enabled';
 export const STORAGE_KEY_SCREENSAVER_ENABLED = 'hassdisplay.screensaver.enabled';
 export const STORAGE_KEY_SCREENSAVER_IDLE_MINUTES =
   'hassdisplay.screensaver.idleMinutes';
