@@ -297,18 +297,23 @@ public class AssistOverlayModule extends ReactContextBaseJavaModule {
     boolean hasSpoken = !spoken.isEmpty();
     boolean hasAnswer = !answer.isEmpty();
 
-    titleView.setText(hasAnswer ? "Assistant" : hasSpoken ? "You said" : "Listening…");
+    String title = hasAnswer ? "Assistant" : hasSpoken ? "You said" : "Listening…";
+    titleView.setText(title);
+    titleView.setContentDescription(title);
 
     boolean showWake =
         !hasSpoken && !hasAnswer && !wake.isEmpty() && !"none".equals(wake);
     wakeWordView.setText(wake);
+    wakeWordView.setContentDescription(wake);
     wakeWordView.setVisibility(showWake ? View.VISIBLE : View.GONE);
 
     transcriptView.setText(spoken);
+    transcriptView.setContentDescription(spoken);
     transcriptDivider.setVisibility(hasSpoken ? View.VISIBLE : View.GONE);
     transcriptBlock.setVisibility(hasSpoken ? View.VISIBLE : View.GONE);
 
     responseView.setText(answer);
+    responseView.setContentDescription(answer);
     responseDivider.setVisibility(hasAnswer ? View.VISIBLE : View.GONE);
     responseBlock.setVisibility(hasAnswer ? View.VISIBLE : View.GONE);
   }

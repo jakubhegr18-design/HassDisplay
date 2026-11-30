@@ -47,6 +47,7 @@ export const EVENT_TIMER_UPDATED = 'hassdisplay-timer-updated';
 export const EVENT_TIMER_CANCELLED = 'hassdisplay-timer-cancelled';
 export const EVENT_TIMER_FINISHED = 'hassdisplay-timer-finished';
 export const EVENT_ON_DEVICE_WAKE = 'hassdisplay-on-device-wake';
+export const NO_SPEECH_TRANSCRIPT = 'Nic nebylo řečeno';
 export const AUDIO_INFO = {
   // samples per second
   rate: 16000,

@@ -29,6 +29,7 @@ interface QuickMenuProps {
   onToggleManagement: () => void;
   onRefreshDashboard: () => void;
   onStartScreensaver: () => void;
+  onStartVoice: () => void;
 }
 
 function StatusChip({
@@ -104,6 +105,7 @@ export default function QuickMenu({
   onToggleManagement,
   onRefreshDashboard,
   onStartScreensaver,
+  onStartVoice,
 }: QuickMenuProps) {
   const serviceState = TaskState[backgroundState] ?? 'unknown';
 
@@ -157,6 +159,12 @@ export default function QuickMenu({
           <ScrollView style={styles.actions} showsVerticalScrollIndicator={false}>
             <ActionButton
               primary
+              title="Mluvit (spustit Assist)"
+              subtitle="Ručně spustí hlasovou smyčku přes Wyoming"
+              onPress={onStartVoice}
+              disabled={!wyomingConnected}
+            />
+            <ActionButton
               title={`Background service: ${backgroundEnabled ? 'ON' : 'OFF'}`}
               subtitle={serviceState}
               onPress={onToggleBackground}

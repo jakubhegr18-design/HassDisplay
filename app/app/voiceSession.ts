@@ -8,12 +8,14 @@ import {
   EVENT_VOICE_STOPPED,
   EVENT_VOICE_TRANSCRIPT,
   EVENT_WAKE_DETECTION,
+  NO_SPEECH_TRANSCRIPT,
 } from './constants';
 import {HAClient} from './haClient';
 import {HMLogger} from './logger';
 import {PCMPlayer} from './pcm';
 import {VoiceSettings} from './voiceSettings';
 import {WakeWord} from './wakeWord';
+import {WyomingServer} from './wyoming';
 
 const Logger = new HMLogger('voiceSession.ts');
 
@@ -55,6 +57,11 @@ function makeChime(): Uint8Array {
 
 const CHIME_PCM = makeChime();
 
+/** Treat blank or punctuation-only STT output as "nothing was said". */
+function isNoSpeechText(text: string): boolean {
+  return !text || /^[\s.,!?;:…\-–—]*$/u.test(text);
+}
+
 class VoiceSession_ {
   private state: VoiceState = {
     listening: false,
@@ -75,7 +82,7 @@ class VoiceSession_ {
     }
     this.started = true;
     this.subscriptions.push(
-      DeviceEventEmitter.addListener(EVENT_WAKE_DETECTION, this.onDetection),
+      DeviceEventEmitter.addListener(EVENT_WAKE_DETECTION, this.handleDetection),
       DeviceEventEmitter.addListener(EVENT_VOICE_STOPPED, this.onVoiceStopped),
       DeviceEventEmitter.addListener(
         EVENT_VOICE_TRANSCRIPT,
@@ -163,6 +170,18 @@ class VoiceSession_ {
     await this.playChime(true);
   };
 
+  /**
+   * Start a voice command manually (quick menu button). This uses the same
+   * Wyoming path as a wake-word detection, so HA runs the pipeline at ASR and
+   * the transcript/response events reach the overlay.
+   */
+  startManual = (): void => {
+    const name = WyomingServer.getWakeWordName();
+    Logger.info(`Manual voice session requested (${name})`);
+    WyomingServer.startManualVoiceSession();
+    this.handleDetection({name}, true);
+  };
+
   stopChime = async (): Promise<void> => {
     if (this.chimeStream == null) {
       return;
@@ -201,10 +220,13 @@ class VoiceSession_ {
     }
   };
 
-  private onDetection = async (data: any): Promise<void> => {
+  private handleDetection = async (
+    data: any,
+    force = false,
+  ): Promise<void> => {
     const name = typeof data?.name === 'string' ? data.name : 'micro_wake_word';
     const now = Date.now();
-    if (now - this.lastDetectionAt < DETECTION_DEBOUNCE_MS) {
+    if (!force && now - this.lastDetectionAt < DETECTION_DEBOUNCE_MS) {
       Logger.debug(`Ignoring duplicate wake detection: ${name}`);
       return;
     }
@@ -224,10 +246,8 @@ class VoiceSession_ {
   };
 
   private onTranscript = (data: any): void => {
-    const text = typeof data?.text === 'string' ? data.text.trim() : '';
-    if (!text) {
-      return;
-    }
+    const raw = typeof data?.text === 'string' ? data.text.trim() : '';
+    const text = isNoSpeechText(raw) ? NO_SPEECH_TRANSCRIPT : raw;
     this.clearDismissTimer();
     this.state = {
       ...this.state,
@@ -240,7 +260,7 @@ class VoiceSession_ {
 
   private onResponse = (data: any): void => {
     const text = typeof data?.text === 'string' ? data.text.trim() : '';
-    if (!text) {
+    if (!text || this.state.transcript === NO_SPEECH_TRANSCRIPT) {
       return;
     }
     this.clearDismissTimer();
@@ -261,15 +281,19 @@ class VoiceSession_ {
       this.pushState();
       this.scheduleDismiss(10000);
     } else {
+      // The pipeline finished without a transcript (silence or noise only).
+      // Keep the card up briefly with an explicit message so the user knows
+      // the tap worked and no command was recognised.
       this.clearDismissTimer();
       this.state = {
-        listening: false,
-        wakeWord: 'none',
-        transcript: '',
+        ...this.state,
+        listening: true,
+        transcript: NO_SPEECH_TRANSCRIPT,
         response: '',
       };
       this.notify();
       this.pushState();
+      this.scheduleDismiss(10000);
     }
   };
 }

@@ -467,6 +467,9 @@ class ClientHandler {
     this.streamAudio = enable;
   };
 
+  /** True when HA has asked this connection to run the satellite. */
+  isPipelineRunning = (): boolean => this._pipelineRunning;
+
   /** Frame the microphone stream so HA can end STT cleanly (issue b/6). */
   private startAudioStream = () => {
     if (this._audioStreamStarted) {
@@ -927,14 +930,36 @@ class WyomingServer_ {
         this._clients,
       ).join(',')}`,
     );
-    if (
-      this._pipelineSocketId &&
+    let client =
+      this._pipelineSocketId != null &&
       this._clients.hasOwnProperty(this._pipelineSocketId)
-    ) {
-      this._clients[this._pipelineSocketId].notifyWakeWord(name);
+        ? this._clients[this._pipelineSocketId]
+        : null;
+
+    // The remembered socket can be cleared by a short reconnect race. Fall
+    // back to any connection that actually received `run-satellite` so a
+    // detection is never silently dropped.
+    if (!client) {
+      client =
+        Object.values(this._clients).find(c => c.isPipelineRunning()) ?? null;
+      if (client) {
+        Logger.warning('Using fallback Wyoming pipeline client for wake word');
+      }
+    }
+
+    if (client) {
+      client.notifyWakeWord(name);
     } else {
       Logger.warning('No Wyoming pipeline client to notify of wake word');
     }
+  };
+
+  /** Wake word phrase currently advertised to Home Assistant. */
+  getWakeWordName = (): string => wakeWordServerName;
+
+  /** Start a voice command without the on-device wake word model. */
+  startManualVoiceSession = (): void => {
+    this.notifyLocalWakeWord(this.getWakeWordName());
   };
 
   private _setConnectionState = (s: boolean) => {

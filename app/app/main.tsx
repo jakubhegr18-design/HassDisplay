@@ -1041,6 +1041,10 @@ export default function Index() {
         onToggleManagement={quickToggleManagement}
         onRefreshDashboard={quickRefreshDashboard}
         onStartScreensaver={quickStartScreensaver}
+        onStartVoice={() => {
+          setQuickMenuOpen(false);
+          VoiceSession.startManual();
+        }}
       />
 
       {screensaverActive ? (

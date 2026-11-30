@@ -1,10 +1,11 @@
 # HassDisplay — handover (updated)
 
-Poslední aktualizace / Last updated: 2026-11-29
-Supersedes `HANDOVER.md` (kept untouched). Original handover is in Czech; this
-update is in English and adds a full investigation of two issues. **The fixes
-proposed in §9 were applied on 2026-11-29** (see §11 for status). The diff text
-below is kept for reference.
+Poslední aktualizace / Last updated: 2026-11-30
+Supersedes `HANDOVER.md` (stale, untracked; do not use). Original handover is in
+Czech; this update is in English and adds a full investigation of two issues.
+**The fixes proposed in §9 were applied on 2026-11-29** (see §11 for status);
+the `v0.1.7-hassdisplay` verification is in §13. The diff text below is kept for
+reference.
 
 ---
 
@@ -15,10 +16,11 @@ attribution in `NOTICE.md`. Goal: Android Home Assistant voice satellite / wall
 dashboard / screensaver / battery-care / multi-device management.
 
 - Repo: https://github.com/jakubhegr18-design/HassDisplay
-- Branch: `dev`, working tree clean (`HANDOVER.md`/`HANDOVER.updated.md` untracked)
-- Last commit: `11b075b` (before: `f9a8b78`, `4b7e0fa`)
-- Last GitHub release: `v0.1.4-hassdisplay`
-- `v0.1.5`, `v0.1.6`, `v0.1.7` are **not** tagged / released
+- Branch: `dev`; `HANDOVER.md` is stale/untracked, `HANDOVER.updated.md` is authoritative
+- Last commit before this handover update: `0b7bf9a` (before: `11b075b`, `f9a8b78`)
+- Previous GitHub release: `v0.1.4-hassdisplay`
+- `v0.1.7-hassdisplay` is the release for this verification round
+  (`v0.1.5`/`v0.1.6` were intentionally skipped)
 
 ---
 
@@ -96,9 +98,14 @@ HA-side Wyoming satellite is **HA core `wyoming`**, independent of `hass_display
 
 ### moto e22
 - USB serial `ZY32H7TT69` (Android 12 / SDK 31)
-- IP `192.168.1.116`
-- Management `http://192.168.1.116:8088/`
+- IP `192.168.1.122`
+- Management `http://192.168.1.122:8088/`
 - UUID `e3d84247-1788-4c87-8539-4d6f04395582`
+- HA Wyoming entry: `01M8P123PT454MD473R9HHT0MP`
+  (device `17396adfe5e2d391e8b1564aa8b75f8f`, satellite
+  `assist_satellite.hassmic_wyoming_e3d84247`)
+- The old entry `01M8KJ5MNYS4A644NAS7ASK211` was deleted and re-added via zeroconf
+  because Wyoming entries do not support in-place host/port reconfiguration.
 
 ADB: `C:\Users\petrh\AppData\Local\Android\Sdk\platform-tools\adb.exe`
 
@@ -126,7 +133,9 @@ Wyoming packets; screensaver; setup group `_hassdisplay._tcp.`; charging binary
 sensor; Wyoming timer events → HA mirror; modern UI; native floating assist overlay
 (`AssistOverlayModule.java`, `assistOverlay.ts`, `SYSTEM_ALERT_WINDOW`);
 `appops get com.thejeffcooper.hassmic SYSTEM_ALERT_WINDOW → allow`; wake word exits
-screensaver.
+screensaver; quick-menu button `Mluvit (spustit Assist)` starts a manual Wyoming
+ASR session; empty/whitespace/punctuation-only transcript and `voice-stopped`
+without text show `Nic nebylo řečeno` in the native overlay (Czech UTF-8).
 
 ---
 
@@ -366,7 +375,7 @@ on incoming data; `_setDisconnected` set `_readyState='closed'`; serialize
 
 - HA: copy `custom_components/hass_display` 0.2.3 to `<config>/custom_components/`,
   restart HA, verify timer entities + `binary_sensor.battery_charging`.
-- After validation, tag/release `v0.1.7-hassdisplay` with APK.
+- ✅ Tagged/released `v0.1.7-hassdisplay` with the final APK (see §13).
 - Compatibility pass: Redmi 10 2022, Redmi 9C, Huawei Y5, …
 - Battery-care without root (vendor Settings handoff / monitor-only) — roadmap.
 - Phase 7: autostart/kiosk hardening, signed release.
@@ -384,3 +393,50 @@ on incoming data; `_setDisconnected` set `_readyState='closed'`; serialize
 - Setup group shares only invite; secret derived `secretForInvite()`.
 - HA owns timers; app only observes + mirrors.
 - `screen_on` monitor-only; no forcing screen off via root.
+
+---
+
+## 13. `v0.1.7-hassdisplay` verification (2026-11-30)
+
+### Code / build
+- `app/app/constants.ts`: `APP_VERSION = "0.1.7-hassdisplay"`,
+  `NO_SPEECH_TRANSCRIPT = "Nic nebylo řečeno"`.
+- `app/app/voiceSession.ts`: `isNoSpeechText()` treats blank/punctuation-only STT
+  output as silence; `onTranscript()` maps it to `NO_SPEECH_TRANSCRIPT`;
+  `onResponse()` suppresses any assistant answer for that state;
+  `onVoiceStopped()` also shows the message when HA ends the run with no text.
+- `app/app/QuickMenu.tsx` + `app/app/main.tsx`: reliable manual voice button
+  `Mluvit (spustit Assist)`; native overlay shown/hidden from `voiceState`.
+- `app/android/.../AssistOverlayModule.java`: Czech UTF-8 text and
+  `contentDescription` for title/wake/transcript/response so the overlay can be
+  checked with text-based tooling.
+- `npx tsc --noEmit --pretty false` passed; `gradlew assembleRelease` passed.
+- Final APK contains none of the temporary hooks
+  (`DebugVoiceReceiver`, `DEBUG_VOICE_STOPPED`, `FEED_WAKE_AUDIO`, `DIAG …`,
+  `loggedFirstAudio`); `check_apk_debug.py` reported `debug strings: {}`.
+
+### End-to-end silence check (moto e22, ADB/text only)
+1. Connected a synthetic Wyoming client to `192.168.1.122:10700`, sent
+   `run-satellite`; opened QuickMenu and tapped `Mluvit (spustit Assist)`.
+2. Client received the app's `run-pipeline`, then sent an empty `transcript`
+   followed by `voice-stopped`.
+3. Native overlay logged `overlay text: Nic nebylo řečeno / ` (empty response),
+   and `dumpsys window windows` confirmed
+   `appop=SYSTEM_ALERT_WINDOW`, `ty=APPLICATION_OVERLAY`, `isVisible=true`.
+4. Temporary verification hooks were removed and the final APK was reinstalled.
+   No screenshots were used.
+
+### Real HA pipeline checks earlier in this round
+- `01M8P13XDPTZKPNE24T3ZFRSTV`: „Kolegě, hodinu.“ → „Nastavil jsem časovač na
+  jednu hodinu.“
+- `01M8P14RSFNSKQDBQ0792KEFY8`: „Vypni časovat.“ → „Časovač jsem vypnul.“
+- Both transcript and response were rendered in Czech in the overlay.
+
+### Network finding
+- moto e22 was associated to extender BSSID `7c:f1:7e:d6:c8:89`, which blocked
+  LAN peer traffic to `192.168.1.123:80` while gateway/Internet worked. A
+  temporary PC proxy on `192.168.1.133:8123` was used only for verification,
+  then stopped; the app URL was restored to `http://192.168.1.123` and showed
+  `State: connected`. Wyoming QuickMenu state returned to `online`.
+- Preferred pipeline remains `01m8gpgzxwpc1k2nxe982nwxen` (`cs`,
+  `stt.groqcloud_whisper`, `tts.homeway_sage_free_text_to_speech`).
