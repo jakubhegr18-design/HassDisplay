@@ -15,6 +15,7 @@ import {HMLogger} from './logger';
 import {PCMPlayer} from './pcm';
 import {VoiceSettings} from './voiceSettings';
 import {WakeWord} from './wakeWord';
+import {isNoSpeechText} from './voiceText';
 import {WyomingServer} from './wyoming';
 
 const Logger = new HMLogger('voiceSession.ts');
@@ -56,11 +57,6 @@ function makeChime(): Uint8Array {
 }
 
 const CHIME_PCM = makeChime();
-
-/** Treat blank or punctuation-only STT output as "nothing was said". */
-function isNoSpeechText(text: string): boolean {
-  return !text || /^[\s.,!?;:…\-–—]*$/u.test(text);
-}
 
 class VoiceSession_ {
   private state: VoiceState = {
